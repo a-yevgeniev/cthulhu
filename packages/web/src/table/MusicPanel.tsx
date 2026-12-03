@@ -5,9 +5,6 @@ import { useTable } from './TableContext';
 import Section from './Section';
 import { BRASS_BTN, FIELD, GHOST_BTN, LABEL } from './styles';
 import {
-  BUILT_IN_TRACKS,
-  MUSIC_PLAYLIST_ID,
-  MUSIC_PLAYLIST_URL,
   YT_STATE,
   MAX_OWN_TRACKS,
   fetchTrackTitles,
@@ -16,11 +13,13 @@ import {
   loadYouTubeApi,
   lookUpVideo,
   parseYouTubeId,
+  playlistUrl,
   saveOwnTracks,
   saveTrackLevels,
   type MusicTrack,
   type YTPlayer,
 } from './youtube';
+import { musicFor, shelfOf } from './scenarios';
 
 const DEFAULT_VOLUME = 60;
 /** How long to wait for a play request to start before assuming the browser blocked it. */
@@ -33,8 +32,9 @@ interface RoomPlayerOptions {
   muted: boolean;
   /** This device's own level, 0–1, applied on top of the Keeper's volume. Never sent to the room. */
   gain?: number;
-  /** The Keeper's player cues the whole playlist so the track list can be read from it. */
-  withPlaylist: boolean;
+  /** The Keeper's player cues the scenario's whole playlist so the track list can be read from
+   * it. Null for listeners, and where there is no playlist. */
+  playlistId: string | null;
 }
 
 /**
@@ -43,7 +43,7 @@ interface RoomPlayerOptions {
  * track list. Playback position isn't synced (ambience loops), so a track that ends restarts
  * itself and a listener who joins late simply starts from the top.
  */
-function useRoomPlayer({ hostRef, music, muted, gain = 1, withPlaylist }: RoomPlayerOptions) {
+function useRoomPlayer({ hostRef, music, muted, gain = 1, playlistId }: RoomPlayerOptions) {
   const playerRef = useRef<YTPlayer | null>(null);
   const loadedVideoId = useRef<string | null>(null);
   const playingRef = useRef(false);
@@ -87,14 +87,14 @@ function useRoomPlayer({ hostRef, music, muted, gain = 1, withPlaylist }: RoomPl
             playsinline: 1,
             rel: 0,
             origin: window.location.origin,
-            ...(withPlaylist ? { listType: 'playlist', list: MUSIC_PLAYLIST_ID } : {}),
+            ...(playlistId ? { listType: 'playlist', list: playlistId } : {}),
           },
           events: {
             onReady: () => {
               if (cancelled) return;
               playerRef.current = player;
               setReady(true);
-              if (withPlaylist) pollPlaylist();
+              if (playlistId) pollPlaylist();
             },
             onStateChange: (event) => {
               if (event.data === YT_STATE.PLAYING) {
@@ -123,7 +123,7 @@ function useRoomPlayer({ hostRef, music, muted, gain = 1, withPlaylist }: RoomPl
       player?.destroy();
       container.replaceChildren();
     };
-  }, [hostRef, withPlaylist]);
+  }, [hostRef, playlistId]);
 
   // Volume and mute go first so a track never starts at the player's default 100%.
   useEffect(() => {
@@ -202,23 +202,25 @@ function MuteButton({ muted, onToggle }: { muted: boolean; onToggle: () => void 
 
 function KeeperMusic() {
   const { t } = useLocale();
-  const { music, setMusic } = useTable();
+  const { music, setMusic, scenario } = useTable();
+  const shelf = shelfOf(scenario);
+  const { playlistId, tracks: builtIn } = musicFor(scenario);
   const hostRef = useRef<HTMLDivElement>(null);
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(music?.volume ?? DEFAULT_VOLUME);
   const [tracks, setTracks] = useState<MusicTrack[]>([]);
   // Tracks this Keeper added from YouTube links, kept on this device. They play like any other:
   // the room is only ever sent the video id.
-  const [own, setOwn] = useState<MusicTrack[]>(loadOwnTracks);
+  const [own, setOwn] = useState<MusicTrack[]>(() => loadOwnTracks(shelf));
   // Each track keeps the volume it was last set to, so a quiet recording and a loud one both sound
   // right every time without the Keeper riding the slider.
   const [levels, setLevels] = useState<Record<string, number>>(loadTrackLevels);
   const [link, setLink] = useState('');
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
-  const { playlist, loadError, trackError } = useRoomPlayer({ hostRef, music, muted, withPlaylist: true });
+  const { playlist, loadError, trackError } = useRoomPlayer({ hostRef, music, muted, playlistId });
   // The playlist's tracks, then the built-in ones it doesn't already have.
-  const listed = [...tracks, ...BUILT_IN_TRACKS.filter((b) => !tracks.some((x) => x.id === b.id))];
+  const listed = [...tracks, ...builtIn.filter((b) => !tracks.some((x) => x.id === b.id))];
 
   useEffect(() => {
     if (!playlist) return;
@@ -271,7 +273,7 @@ function KeeperMusic() {
     }
     const next = [{ id, title: found.title }, ...own];
     setOwn(next);
-    saveOwnTracks(next);
+    saveOwnTracks(shelf, next);
     setLink('');
     // Starts at once, exactly as picking a track from the list does.
     playTrack({ id, title: found.title });
@@ -280,7 +282,7 @@ function KeeperMusic() {
   function removeTrack(id: string) {
     const next = own.filter((x) => x.id !== id);
     setOwn(next);
-    saveOwnTracks(next);
+    saveOwnTracks(shelf, next);
   }
 
   function changeVolume(next: number) {
@@ -292,7 +294,11 @@ function KeeperMusic() {
     saveTrackLevels(nextLevels);
   }
 
-  const loading = !loadError && tracks.length === 0 && own.length === 0;
+  const loading = playlistId !== null && !loadError && tracks.length === 0 && own.length === 0;
+  const empty = playlistId === null && listed.length === 0 && own.length === 0;
+  // With no playlist to show and nothing chosen, the player would be an empty black frame: it
+  // stays alive but out of sight until there is something in it.
+  const showPlayer = playlistId !== null || music !== null;
   const playingOwn = music ? own.some((x) => x.id === music.videoId) : false;
 
   return (
@@ -327,16 +333,27 @@ function KeeperMusic() {
         </div>
       }
     >
-      <a
-        href={MUSIC_PLAYLIST_URL}
-        target="_blank"
-        rel="noreferrer"
-        className="self-end text-[10px] uppercase tracking-wider text-paper-dim transition-colors hover:text-brass"
-      >
-        {t.table.musicPlaylistLink}
-      </a>
+      {playlistId && (
+        <a
+          href={playlistUrl(playlistId)}
+          target="_blank"
+          rel="noreferrer"
+          className="self-end text-[10px] uppercase tracking-wider text-paper-dim transition-colors hover:text-brass"
+        >
+          {t.table.musicPlaylistLink}
+        </a>
+      )}
 
-      <div ref={hostRef} className="aspect-video w-full overflow-hidden bg-ink-raised [&_iframe]:h-full [&_iframe]:w-full" />
+      <div
+        ref={hostRef}
+        className={
+          showPlayer
+            ? 'aspect-video w-full overflow-hidden bg-ink-raised [&_iframe]:h-full [&_iframe]:w-full'
+            : 'pointer-events-none fixed -left-[9999px] top-0 h-[200px] w-[200px] overflow-hidden'
+        }
+      />
+
+      {empty && <p className="text-sm text-paper-dim">{t.table.musicEmptyHint}</p>}
 
       <select
         value={music?.videoId ?? ''}
@@ -462,7 +479,7 @@ function ListenerMusicBar({ music }: { music: MusicState }) {
   const { t } = useLocale();
   const hostRef = useRef<HTMLDivElement>(null);
   const [mix, setMix] = useLocalMix();
-  const { blocked, resume } = useRoomPlayer({ hostRef, music, muted: mix.muted, gain: mix.gain / 100, withPlaylist: false });
+  const { blocked, resume } = useRoomPlayer({ hostRef, music, muted: mix.muted, gain: mix.gain / 100, playlistId: null });
 
   return (
     <div className="flex flex-col gap-2 border border-ink-line px-4 py-3">

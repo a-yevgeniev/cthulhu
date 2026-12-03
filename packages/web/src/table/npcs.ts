@@ -1,5 +1,5 @@
 import type { Characteristics } from 'coc7-engine';
-import type { ScenarioId } from './handouts';
+import type { ScenarioId } from './scenarios';
 
 /** A non-player character the Keeper can run from the Table screen: the numbers only. Names, the
  * Keeper's cues and the labels for each roll are text, so they live in both locales under
@@ -9,23 +9,24 @@ import type { ScenarioId } from './handouts';
 export interface Npc {
   id: string;
   scenario: ScenarioId;
-  characteristics: Characteristics;
+  /** Monsters lack some (no APP or EDU, say), and only the ones listed are shown. */
+  characteristics: Partial<Characteristics>;
   hp: number;
   mp: number;
   build: number;
-  /** Dice notation, e.g. "1d4". */
+  /** As dice notation: "1d4", "-1", or "0" for none. */
   damageBonus: string;
   move: number;
-  /** Sanity points; 0 here means he has none to speak of (a Sanity roll is not a thing for him). */
-  sanity: number;
-  /** "success/failure" Sanity loss for seeing him act. */
-  sanLoss: string;
-  /** Skill-style percentage rolls (fighting, dodge, skills), each with its own id for the label. */
+  /** "success/failure" Sanity loss for seeing it, if it costs any. */
+  sanLoss?: string;
+  /** Percentage rolls other than attacks (dodge, skills), each with its own id for the label. */
   rolls: { id: string; value: number }[];
-  /** The roll that is his attack, and what it does (dice only; his damage bonus is added). */
-  attack: { rollId: string; damage: string };
-  /** Dice notation for rolling his armour, when he has random armour. */
+  /** What it attacks with: the chance, and the weapon's own dice (the damage bonus is added). */
+  attacks: { id: string; value: number; damage: string }[];
+  /** Dice notation for rolling armour that is different every time. */
   armor?: string;
+  /** Armour it always has, such as scales. */
+  fixedArmor?: number;
 }
 
 export const NPCS: Npc[] = [
@@ -38,10 +39,8 @@ export const NPCS: Npc[] = [
     build: 1,
     damageBonus: '1d4',
     move: 8,
-    sanity: 0,
     sanLoss: '1/1d8',
     rolls: [
-      { id: 'fighting', value: 50 },
       { id: 'dodge', value: 17 },
       { id: 'sleightOfHand', value: 30 },
       { id: 'intimidate', value: 64 },
@@ -49,8 +48,103 @@ export const NPCS: Npc[] = [
       { id: 'stealth', value: 72 },
       { id: 'listen', value: 60 },
     ],
-    attack: { rollId: 'fighting', damage: '1d3' },
+    attacks: [{ id: 'fighting', value: 50, damage: '1d3' }],
     armor: '2d6',
+  },
+  {
+    id: 'winscott',
+    scenario: 'darkness-hill',
+    characteristics: { STR: 55, CON: 65, SIZ: 50, INT: 75, POW: 50, DEX: 45, APP: 65, EDU: 85 },
+    hp: 11,
+    mp: 10,
+    build: 0,
+    damageBonus: '0',
+    move: 8,
+    rolls: [
+      { id: 'sanity', value: 36 },
+      { id: 'dodge', value: 25 },
+      { id: 'creditRating', value: 60 },
+      { id: 'history', value: 30 },
+      { id: 'throwSkill', value: 45 },
+      { id: 'libraryUse', value: 25 },
+      { id: 'climb', value: 40 },
+      { id: 'stealth', value: 30 },
+      { id: 'fastTalk', value: 40 },
+      { id: 'occult', value: 20 },
+      { id: 'persuade', value: 50 },
+      { id: 'psychology', value: 35 },
+      { id: 'jump', value: 35 },
+      { id: 'english', value: 85 },
+      { id: 'french', value: 65 },
+    ],
+    attacks: [{ id: 'brawl', value: 50, damage: '1d3' }],
+  },
+  {
+    id: 'degenerate',
+    scenario: 'darkness-hill',
+    // The averages for the whole breed; there is no APP or EDU to speak of.
+    characteristics: { STR: 50, CON: 35, SIZ: 20, INT: 20, POW: 45, DEX: 70 },
+    hp: 5,
+    mp: 9,
+    build: -1,
+    damageBonus: '-1',
+    move: 9,
+    sanLoss: '0/1d4',
+    rolls: [
+      { id: 'dodge', value: 40 },
+      { id: 'theft', value: 60 },
+      { id: 'climb', value: 60 },
+      { id: 'stealth', value: 50 },
+      { id: 'jump', value: 60 },
+    ],
+    attacks: [
+      { id: 'brawl', value: 40, damage: '1d3' },
+      { id: 'club', value: 40, damage: '1d6' },
+    ],
+  },
+  {
+    id: 'ghast',
+    scenario: 'darkness-hill',
+    characteristics: { STR: 110, CON: 70, SIZ: 130, INT: 15, POW: 50, DEX: 65 },
+    hp: 20,
+    mp: 10,
+    build: 3,
+    damageBonus: '2d6',
+    move: 10,
+    sanLoss: '0/1d8',
+    rolls: [
+      { id: 'dodge', value: 35 },
+      { id: 'stealth', value: 70 },
+      { id: 'listen', value: 60 },
+    ],
+    attacks: [{ id: 'brawl', value: 45, damage: '1d6' }],
+  },
+  {
+    id: 'serpentScientist',
+    scenario: 'darkness-hill',
+    characteristics: { STR: 50, CON: 45, SIZ: 65, INT: 90, POW: 95, DEX: 70 },
+    hp: 20,
+    mp: 19,
+    build: 0,
+    damageBonus: '0',
+    move: 8,
+    sanLoss: '0/1d6',
+    rolls: [
+      { id: 'dodge', value: 35 },
+      { id: 'intimidate', value: 65 },
+      { id: 'biology', value: 70 },
+      { id: 'chemistry', value: 90 },
+      { id: 'stealth', value: 50 },
+      { id: 'spotHidden', value: 45 },
+      { id: 'listen', value: 40 },
+      { id: 'english', value: 60 },
+    ],
+    attacks: [
+      { id: 'brawl', value: 50, damage: '1d3' },
+      { id: 'knife', value: 50, damage: '1d6' },
+      { id: 'bite', value: 35, damage: '1d8' },
+    ],
+    fixedArmor: 1,
   },
 ];
 

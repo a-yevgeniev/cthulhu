@@ -4,12 +4,16 @@
  * the room only at the moment the Keeper shows one. See `HandoutImage` in coc7-protocol.
  */
 
+import { ORIGINAL_SCENARIO } from './scenarios';
+
 export interface UploadedHandout {
   id: string;
   title: string;
   /** `data:image/jpeg;base64,…`, already within the server's size limit. */
   dataUrl: string;
   createdAt: number;
+  /** The shelf it belongs to (see `shelfOf`): a scenario's id, or '' for a free table. */
+  scenario: string;
 }
 
 /** Longest edge of a stored image: enough to read a floor plan on a phone, small enough to
@@ -90,12 +94,17 @@ function wrap<T>(request: IDBRequest<T>): Promise<T> {
 /** Every operation here is best-effort: IndexedDB can be missing or refuse (private windows,
  * blocked site data). The Keeper's library then simply doesn't survive a page reload — the
  * session still works, so none of this is worth surfacing as an error. */
-export async function loadUploads(): Promise<UploadedHandout[]> {
+export async function loadUploads(shelf: string): Promise<UploadedHandout[]> {
   try {
     const db = await openDb();
     const all = await wrap(db.transaction(STORE).objectStore(STORE).getAll() as IDBRequest<UploadedHandout[]>);
     db.close();
-    return all.sort((a, b) => a.createdAt - b.createdAt);
+    // A record from before there were shelves has no scenario: it belongs to the original one.
+    // It is read that way, never rewritten just to say so.
+    return all
+      .map((u) => ({ ...u, scenario: u.scenario ?? ORIGINAL_SCENARIO }))
+      .filter((u) => u.scenario === shelf)
+      .sort((a, b) => a.createdAt - b.createdAt);
   } catch {
     return [];
   }

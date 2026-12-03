@@ -1,4 +1,5 @@
 import { derivedStats, maxSanity, type Characteristics } from 'coc7-engine';
+import type { ScenarioId } from './table/scenarios';
 
 export interface CharacterSkill {
   id: string;
@@ -132,10 +133,10 @@ export function createBlankInvestigator(skillLabels: Record<string, string>): In
 }
 
 /**
- * Ready-to-play investigators for a haunted-house one-shot. Original archetypes, not
- * reproductions of any published scenario's pregens — see CLAUDE.md's Legal note: Chaosium's
- * trademarks and specific rules/scenario text aren't ours to reproduce, so these are built from
- * scratch rather than copied from an existing module.
+ * Ready-to-play investigators. Some are original archetypes; others take their numbers from
+ * filled character sheets the table's owner supplied. Either way the descriptions are written
+ * for this app — see CLAUDE.md's Legal note: published sheet and scenario wording isn't ours to
+ * reproduce.
  *
  * Flavor text (name, occupation, notes, inventory, weapon display name) lives in
  * `Translations.pregens` so it's localized; only the mechanical shape lives here.
@@ -146,11 +147,15 @@ export interface PregenTemplate {
   age: number;
   /** Overrides on top of DEFAULT_SKILLS, keyed the same way. */
   skillOverrides: Record<string, number>;
+  /** Named specialisations (a particular science, a second language...); names live in
+   * `Translations.specialities`, keyed by `id`. Those with a `key` take the place of that generic
+   * skill's row; the rest are added at the end. */
+  specialities?: { key?: string; id: string; value: number }[];
   luck: number;
   weapon?: { skillKey: string; damage: string };
-  /** Scenarios (see table/handouts.ts) whose Table rooms offer this investigator in their "Play
+  /** Scenarios (see table/scenarios.ts) whose Table rooms offer this investigator in their "Play
    * as" list, ready to take. Others are only on the Characters tab's pregens shelf. */
-  scenarios?: string[];
+  scenarios?: ScenarioId[];
 }
 
 export const PREGEN_TEMPLATES: PregenTemplate[] = [
@@ -203,7 +208,7 @@ export const PREGEN_TEMPLATES: PregenTemplate[] = [
   },
   {
     key: 'maxHurst',
-    scenarios: ['haunting'],
+    scenarios: ['haunting', 'darkness-hill'],
     characteristics: { STR: 45, CON: 75, SIZ: 80, DEX: 50, APP: 60, INT: 75, POW: 70, EDU: 70 },
     age: 26,
     luck: 60,
@@ -213,10 +218,7 @@ export const PREGEN_TEMPLATES: PregenTemplate[] = [
       creditRating: 16,
       history: 30,
       libraryUse: 40,
-      artCraft: 45,
-      languageOther: 20,
       languageOwn: 70,
-      science: 20,
       fastTalk: 55,
       occult: 65,
       persuade: 30,
@@ -225,6 +227,11 @@ export const PREGEN_TEMPLATES: PregenTemplate[] = [
       psychology: 57,
       dodge: 40,
     },
+    specialities: [
+      { key: 'artCraft', id: 'photography', value: 45 },
+      { key: 'languageOther', id: 'french', value: 20 },
+      { key: 'science', id: 'physics', value: 20 },
+    ],
   },
   {
     key: 'professor',
@@ -249,6 +256,261 @@ export const PREGEN_TEMPLATES: PregenTemplate[] = [
       spotHidden: 60,
       dodge: 30,
     },
+  },
+  {
+    key: 'davidWilcox',
+    scenarios: ['darkness-hill'],
+    characteristics: { STR: 70, CON: 60, SIZ: 45, DEX: 80, APP: 80, INT: 60, POW: 55, EDU: 79 },
+    age: 36,
+    luck: 50,
+    skillOverrides: {
+      fightingBrawl: 40,
+      sleightOfHand: 65,
+      creditRating: 30,
+      languageOwn: 79,
+      stealth: 30,
+      fastTalk: 50,
+      occult: 35,
+      spotHidden: 40,
+      naturalWorld: 25,
+      psychology: 35,
+      listen: 27,
+      locksmith: 50,
+      firearmsHandgun: 30,
+      dodge: 40,
+      charm: 55,
+    },
+    specialities: [
+      { key: 'artCraft', id: 'woodCarving', value: 30 },
+      { key: 'artCraft', id: 'conjuring', value: 70 },
+    ],
+    weapon: { skillKey: 'firearmsHandgun', damage: '1d10' },
+  },
+  {
+    key: 'jacobGibson',
+    scenarios: ['darkness-hill'],
+    characteristics: { STR: 70, CON: 65, SIZ: 65, DEX: 45, APP: 55, INT: 50, POW: 70, EDU: 70 },
+    age: 36,
+    luck: 60,
+    skillOverrides: {
+      fightingBrawl: 60,
+      driveAuto: 40,
+      creditRating: 15,
+      climb: 40,
+      languageOwn: 70,
+      stealth: 50,
+      spotHidden: 45,
+      electricalRepair: 50,
+      mechanicalRepair: 70,
+      listen: 35,
+      locksmith: 40,
+      dodge: 45,
+      charm: 40,
+      operateHeavyMachinery: 39,
+    },
+    weapon: { skillKey: 'fightingBrawl', damage: '1d8' },
+  },
+  {
+    key: 'geraldineThornhill',
+    scenarios: ['darkness-hill'],
+    characteristics: { STR: 55, CON: 60, SIZ: 70, DEX: 45, APP: 70, INT: 75, POW: 65, EDU: 80 },
+    age: 32,
+    luck: 55,
+    skillOverrides: {
+      fightingBrawl: 40,
+      accounting: 25,
+      creditRating: 24,
+      history: 30,
+      libraryUse: 50,
+      languageOwn: 80,
+      stealth: 35,
+      fastTalk: 55,
+      occult: 45,
+      persuade: 55,
+      spotHidden: 45,
+      naturalWorld: 18,
+      psychology: 60,
+      dodge: 30,
+      charm: 30,
+    },
+    specialities: [
+      { key: 'artCraft', id: 'writing', value: 70 },
+      { key: 'artCraft', id: 'photography', value: 45 },
+    ],
+    weapon: { skillKey: 'fightingBrawl', damage: '1d4' },
+  },
+  {
+    key: 'jessicaBrooks',
+    scenarios: ['darkness-hill'],
+    characteristics: { STR: 60, CON: 70, SIZ: 70, DEX: 55, APP: 55, INT: 75, POW: 65, EDU: 87 },
+    age: 52,
+    luck: 60,
+    skillOverrides: {
+      fightingBrawl: 30,
+      accounting: 16,
+      creditRating: 35,
+      history: 45,
+      libraryUse: 40,
+      languageOwn: 87,
+      stealth: 30,
+      fastTalk: 55,
+      occult: 20,
+      persuade: 60,
+      psychoanalysis: 35,
+      listen: 40,
+      dodge: 30,
+    },
+    specialities: [
+      { key: 'artCraft', id: 'sketching', value: 55 },
+      { key: 'artCraft', id: 'literature', value: 65 },
+      { key: 'languageOther', id: 'latin', value: 40 },
+      { key: 'science', id: 'biology', value: 36 },
+      { key: 'science', id: 'chemistry', value: 31 },
+    ],
+  },
+  {
+    key: 'johnLucas',
+    scenarios: ['darkness-hill'],
+    characteristics: { STR: 45, CON: 65, SIZ: 75, DEX: 70, APP: 60, INT: 85, POW: 60, EDU: 85 },
+    age: 37,
+    luck: 45,
+    skillOverrides: {
+      fightingBrawl: 30,
+      creditRating: 45,
+      medicine: 70,
+      languageOwn: 85,
+      persuade: 35,
+      firstAid: 70,
+      law: 11,
+      psychoanalysis: 35,
+      psychology: 55,
+      dodge: 35,
+    },
+    specialities: [
+      { key: 'languageOther', id: 'latin', value: 55 },
+      { key: 'science', id: 'biology', value: 70 },
+      { key: 'science', id: 'pharmacology', value: 55 },
+      { key: 'science', id: 'chemistry', value: 65 },
+    ],
+    weapon: { skillKey: 'fightingBrawl', damage: '1d4' },
+  },
+  {
+    key: 'chrisParker',
+    scenarios: ['darkness-hill'],
+    characteristics: { STR: 60, CON: 60, SIZ: 45, DEX: 75, APP: 55, INT: 70, POW: 55, EDU: 90 },
+    age: 39,
+    luck: 60,
+    skillOverrides: {
+      fightingBrawl: 40,
+      track: 35,
+      creditRating: 41,
+      libraryUse: 30,
+      climb: 60,
+      languageOwn: 90,
+      navigate: 40,
+      firstAid: 40,
+      swim: 53,
+      spotHidden: 35,
+      psychology: 20,
+      mechanicalRepair: 45,
+      jump: 60,
+      dodge: 37,
+      charm: 40,
+    },
+    specialities: [
+      { key: 'languageOther', id: 'spanish', value: 30 },
+      { key: 'science', id: 'geology', value: 80 },
+      { key: 'science', id: 'chemistry', value: 40 },
+      { id: 'explosives', value: 30 },
+    ],
+    weapon: { skillKey: 'fightingBrawl', damage: '1d4' },
+  },
+  {
+    key: 'melissaDevries',
+    scenarios: ['darkness-hill'],
+    characteristics: { STR: 55, CON: 65, SIZ: 60, DEX: 50, APP: 70, INT: 80, POW: 70, EDU: 80 },
+    age: 31,
+    luck: 45,
+    skillOverrides: {
+      fightingBrawl: 25,
+      creditRating: 45,
+      intimidate: 45,
+      libraryUse: 55,
+      medicine: 30,
+      languageOwn: 80,
+      stealth: 30,
+      persuade: 20,
+      spotHidden: 50,
+      law: 25,
+      psychology: 35,
+      listen: 30,
+      firearmsHandgun: 40,
+      dodge: 30,
+    },
+    specialities: [
+      { key: 'languageOther', id: 'french', value: 40 },
+      { key: 'science', id: 'biology', value: 50 },
+      { key: 'science', id: 'forensics', value: 60 },
+      { key: 'science', id: 'chemistry', value: 40 },
+    ],
+    weapon: { skillKey: 'firearmsHandgun', damage: '1d6' },
+  },
+  {
+    key: 'stanleyAce',
+    scenarios: ['darkness-hill'],
+    characteristics: { STR: 90, CON: 85, SIZ: 75, DEX: 65, APP: 45, INT: 45, POW: 50, EDU: 80 },
+    age: 25,
+    luck: 50,
+    skillOverrides: {
+      archaeology: 55,
+      fightingBrawl: 80,
+      driveAuto: 50,
+      creditRating: 35,
+      intimidate: 48,
+      history: 45,
+      throwSkill: 30,
+      libraryUse: 35,
+      climb: 30,
+      languageOwn: 80,
+      stealth: 30,
+      swim: 50,
+      psychology: 35,
+      jump: 30,
+      dodge: 50,
+    },
+    specialities: [
+      { key: 'artCraft', id: 'photography', value: 50 },
+    ],
+    weapon: { skillKey: 'fightingBrawl', damage: '1d3' },
+  },
+  {
+    key: 'stefanSzczepolowski',
+    scenarios: ['darkness-hill'],
+    characteristics: { STR: 70, CON: 75, SIZ: 70, DEX: 55, APP: 50, INT: 70, POW: 70, EDU: 70 },
+    age: 25,
+    luck: 50,
+    skillOverrides: {
+      fightingBrawl: 50,
+      accounting: 35,
+      creditRating: 20,
+      history: 45,
+      throwSkill: 45,
+      libraryUse: 40,
+      languageOwn: 70,
+      occult: 30,
+      persuade: 50,
+      firstAid: 40,
+      spotHidden: 34,
+      psychology: 40,
+      listen: 40,
+      dodge: 40,
+      charm: 30,
+    },
+    specialities: [
+      { key: 'languageOther', id: 'italian', value: 30 },
+      { key: 'languageOther', id: 'latin', value: 70 },
+    ],
+    weapon: { skillKey: 'fightingBrawl', damage: '1d4' },
   },
   {
     key: 'doctor',
@@ -352,14 +614,26 @@ interface PregenFlavor {
 export function createPregenInvestigator(
   template: PregenTemplate,
   skillLabels: Record<string, string>,
+  specialityLabels: Record<string, string>,
   flavor: PregenFlavor,
 ): Investigator {
   const base = createBlankInvestigator(skillLabels);
-  const skills = base.skills.map((s) =>
-    s.key && template.skillOverrides[s.key] !== undefined
-      ? { ...s, value: template.skillOverrides[s.key] }
-      : s,
-  );
+  const specialities = template.specialities ?? [];
+  const specialityRow = (s: { id: string; value: number }, key?: string): CharacterSkill => ({
+    id: makeId(),
+    key,
+    name: specialityLabels[s.id] ?? s.id,
+    value: s.value,
+    checked: false,
+  });
+  const skills = base.skills.flatMap((s) => {
+    // The first specialisation keeps the generic skill's key, so it can still be found by meaning.
+    const named = specialities.filter((x) => x.key === s.key);
+    if (named.length > 0) return named.map((x, i) => specialityRow(x, i === 0 ? s.key : undefined));
+    const value = s.key ? template.skillOverrides[s.key] : undefined;
+    return [value === undefined ? s : { ...s, value }];
+  });
+  skills.push(...specialities.filter((x) => !x.key).map((x) => specialityRow(x)));
   const mythos = skills.find((s) => s.key === 'cthulhuMythos')?.value ?? 0;
   const derived = derivedStats(template.characteristics, template.age);
   const startingSan = Math.min(maxSanity(mythos), template.characteristics.POW);
@@ -395,7 +669,14 @@ export function createPregenInvestigator(
   };
 }
 
-/** Compose a rollable damage expression from a weapon's dice and the investigator's damage bonus. */
+/** What to roll for a weapon's damage. The damage bonus is strength behind a blow, so a firearm
+ * (a weapon rolled with one of the default firearms skills) deals only its own dice. */
+export function weaponDamageNotation(investigator: Investigator, weapon: CharacterWeapon, damageBonus: string): string {
+  const skill = investigator.skills.find((s) => s.name === weapon.skill);
+  return skill?.key?.startsWith('firearms') ? weapon.damage : damageNotation(weapon.damage, damageBonus);
+}
+
+/** Compose a rollable damage expression from a weapon's dice and a damage bonus. */
 export function damageNotation(weaponDamage: string, damageBonus: string): string {
   const db = damageBonus.trim();
   if (db === '' || db === '0') return weaponDamage;

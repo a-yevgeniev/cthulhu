@@ -150,12 +150,15 @@ export interface JoinRoomRequest {
   characterKey: string;
 }
 
-/** Which investigators are already taken in a room, so a join form can grey them out before
- * anyone tries. */
+/** What a join form needs to know about a room before anyone is in it: which scenario it was
+ * opened for (to offer that scenario's investigators) and which investigators are already taken
+ * (to grey them out before anyone tries). */
 export interface TakenCharactersRequest {
   roomCode: string;
 }
-export type TakenCharactersResponse = { ok: true; taken: string[] } | { ok: false; error: string };
+export type TakenCharactersResponse =
+  | { ok: true; taken: string[]; scenario: string | null }
+  | { ok: false; error: string };
 export type JoinRoomResponse =
   | {
       ok: true;

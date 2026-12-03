@@ -14,7 +14,7 @@ import { useRollLog } from './RollLogContext';
 import { rollDisplay } from './successLevel';
 import { useLocale } from './i18n/LocaleContext';
 import type { Translations } from './i18n/translations';
-import { damageNotation, makeId, type CharacterSkill, type CharacterWeapon, type Investigator } from './character';
+import { makeId, weaponDamageNotation, type CharacterSkill, type CharacterWeapon, type Investigator } from './character';
 import Die from './Die';
 import ResourceTracker from './ResourceTracker';
 import SunburstDivider from './SunburstDivider';
@@ -107,7 +107,7 @@ export default function CharacterSheet({ id, onBack }: { id: string; onBack: () 
 
   function rollWeaponDamage(weapon: CharacterWeapon) {
     try {
-      const result = rollNotation(damageNotation(weapon.damage, derived.damageBonus));
+      const result = rollNotation(weaponDamageNotation(investigator!, weapon, derived.damageBonus));
       setWeaponResults((prev) => ({ ...prev, [weapon.id]: result }));
       addNotationEntry(result);
     } catch {

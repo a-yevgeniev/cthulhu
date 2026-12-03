@@ -34,7 +34,8 @@ production). `COC7_CORS_ORIGIN` restricts which origin may connect — set in `f
   made) — there is no joining as a guest. Only one *connected* player may hold a given
   investigator; a second join is refused. A holder who drops off frees it (their stale entry makes
   way for whoever takes it next), and `room:taken` lists the held ones so a join form can grey
-  them out. The Keeper plays no investigator.
+  them out, along with the room's scenario so it can offer that scenario's ready-made
+  investigators. The Keeper plays no investigator.
 - `room:resume` — after a reload or a dropped connection the client sends the room code, its
   player id and the `resumeToken` it was given on create/join, and gets the same payload as a
   join, as the same player (same role, same ledger view). Both must match: ids are public to the

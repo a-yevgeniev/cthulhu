@@ -3,6 +3,7 @@ import type { Characteristics, DiceRollResult } from 'coc7-engine';
 import { useLocale } from '../i18n/LocaleContext';
 import ResourceTracker from '../ResourceTracker';
 import { useTable } from './TableContext';
+import { damageNotation } from '../character';
 import { npcsFor, type Npc } from './npcs';
 import { ValueRow } from './RollPicker';
 import Section from './Section';
@@ -19,7 +20,12 @@ interface NpcVitals {
   armor: number;
 }
 
-const fresh = (npc: Npc): NpcVitals => ({ hp: npc.hp, mp: npc.mp, armor: 0 });
+const fresh = (npc: Npc): NpcVitals => ({ hp: npc.hp, mp: npc.mp, armor: npc.fixedArmor ?? 0 });
+
+const hasArmor = (npc: Npc) => npc.armor !== undefined || npc.fixedArmor !== undefined;
+
+/** A damage bonus as the stat block writes it: signed, or a plain 0. */
+const signed = (bonus: string) => (bonus === '0' || bonus.startsWith('-') ? bonus : `+${bonus}`);
 
 /** The character's current health, magic and armour, kept on the Keeper's device per room so a
  * reload mid-fight doesn't heal him, and a new room starts him fresh. The players never see it. */
@@ -76,8 +82,7 @@ function NpcCard({
   const roll = (what: string, value: number) => rollSkill({ skill: value, label: label(what), secret });
   const rollDice = (what: string, notation: string, onTotal?: (total: number) => void) =>
     rollNotation({ notation, label: label(what), secret }, (entry) => onTotal?.((entry.result as DiceRollResult).total));
-  const attackValue = npc.rolls.find((r) => r.id === npc.attack.rollId)?.value ?? 0;
-  const damage = `${npc.attack.damage}+${npc.damageBonus}`;
+  const several = npc.attacks.length > 1;
 
   return (
     <div className="flex flex-col gap-3">
@@ -107,41 +112,49 @@ function NpcCard({
           max={npc.mp}
           onChange={(mp) => setVitals((v) => ({ ...v, mp }))}
         />
-        <ResourceTracker
-          label={t.table.npcArmor}
-          current={vitals.armor}
-          onChange={(armor) => setVitals((v) => ({ ...v, armor }))}
-        />
+        {hasArmor(npc) && (
+          <ResourceTracker
+            label={t.table.npcArmor}
+            current={vitals.armor}
+            onChange={(armor) => setVitals((v) => ({ ...v, armor }))}
+          />
+        )}
         <button
           type="button"
           onClick={reset}
-          className={`flex min-h-14 items-center justify-center px-2 text-[11px] uppercase tracking-wider ${GHOST_BTN}`}
+          className={`flex min-h-14 items-center justify-center px-2 text-[11px] uppercase tracking-wider ${
+            hasArmor(npc) ? '' : 'col-span-2'
+          } ${GHOST_BTN}`}
         >
           {t.table.npcReset}
         </button>
       </div>
 
       <div className="grid grid-cols-4 gap-2">
-        {CHAR_ORDER.map((key) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => roll(t.characteristicNames[key], npc.characteristics[key])}
-            className={`flex min-h-14 flex-col items-center justify-center gap-0.5 py-1 ${GHOST_BTN}`}
-          >
-            <span className={LABEL}>{t.characteristicNames[key]}</span>
-            <span className="font-display text-lg tabular-nums text-paper">{npc.characteristics[key]}</span>
-          </button>
-        ))}
+        {CHAR_ORDER.map((key) => {
+          const value = npc.characteristics[key];
+          if (value === undefined) return null;
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => roll(t.characteristicNames[key], value)}
+              className={`flex min-h-14 flex-col items-center justify-center gap-0.5 py-1 ${GHOST_BTN}`}
+            >
+              <span className={LABEL}>{t.characteristicNames[key]}</span>
+              <span className="font-display text-lg tabular-nums text-paper">{value}</span>
+            </button>
+          );
+        })}
       </div>
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
         {(
           [
             [t.table.npcBuild, npc.build],
-            [t.table.npcDamageBonus, `+${npc.damageBonus}`],
+            [t.table.npcDamageBonus, signed(npc.damageBonus)],
             [t.table.npcMove, npc.move],
-            [t.table.npcSanLoss, npc.sanLoss],
+            ...(npc.sanLoss ? ([[t.table.npcSanLoss, npc.sanLoss]] as const) : []),
           ] as const
         ).map(([name, value]) => (
           <div key={name} className="flex items-baseline justify-between gap-2 border-b border-ink-line/40 py-1">
@@ -151,27 +164,35 @@ function NpcCard({
         ))}
       </dl>
 
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => roll(text.rolls[npc.attack.rollId] ?? t.table.npcAttack, attackValue)}
-          className={`min-h-11 flex-1 px-3 text-xs uppercase tracking-wider ${GHOST_BTN}`}
-        >
-          {t.table.npcAttack} {attackValue}
-        </button>
-        <button
-          type="button"
-          onClick={() => rollDice(t.table.npcDamage, damage)}
-          className={`min-h-11 flex-1 px-3 text-xs uppercase tracking-wider ${GHOST_BTN}`}
-        >
-          {t.table.npcDamage} {damage}
-        </button>
+      <div className="flex flex-col gap-2">
+        {npc.attacks.map((attack) => {
+          const name = text.rolls[attack.id] ?? t.table.npcAttack;
+          const damage = damageNotation(attack.damage, npc.damageBonus);
+          return (
+            <div key={attack.id} className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => roll(name, attack.value)}
+                className={`min-h-11 flex-1 px-3 text-xs uppercase tracking-wider ${GHOST_BTN}`}
+              >
+                {several ? name : t.table.npcAttack} {attack.value}
+              </button>
+              <button
+                type="button"
+                onClick={() => rollDice(several ? `${name} · ${t.table.npcDamage}` : t.table.npcDamage, damage)}
+                className={`min-h-11 flex-1 px-3 text-xs uppercase tracking-wider ${GHOST_BTN}`}
+              >
+                {t.table.npcDamage} {damage}
+              </button>
+            </div>
+          );
+        })}
         {npc.armor && (
           <button
             type="button"
-            // The roll sets his armour; from there the Keeper wears it down with − as he takes hits.
+            // The roll sets the armour; from there the Keeper wears it down with − as it takes hits.
             onClick={() => rollDice(t.table.npcArmor, npc.armor as string, (armor) => setVitals((v) => ({ ...v, armor })))}
-            className={`min-h-11 flex-1 px-3 text-xs uppercase tracking-wider ${GHOST_BTN}`}
+            className={`min-h-11 px-3 text-xs uppercase tracking-wider ${GHOST_BTN}`}
           >
             {t.table.npcArmor} {npc.armor}
           </button>
@@ -185,16 +206,22 @@ function NpcCard({
         })}
       </div>
 
-      <dl className="flex flex-col gap-1.5 text-sm">
-        <div>
-          <dt className={LABEL}>{t.table.npcSpells}</dt>
-          <dd className="m-0 text-paper">{text.spells}</dd>
-        </div>
-        <div>
-          <dt className={LABEL}>{t.table.npcArtifact}</dt>
-          <dd className="m-0 text-paper">{text.artifact}</dd>
-        </div>
-      </dl>
+      {(text.spells || text.artifact) && (
+        <dl className="flex flex-col gap-1.5 text-sm">
+          {text.spells && (
+            <div>
+              <dt className={LABEL}>{t.table.npcSpells}</dt>
+              <dd className="m-0 text-paper">{text.spells}</dd>
+            </div>
+          )}
+          {text.artifact && (
+            <div>
+              <dt className={LABEL}>{t.table.npcArtifact}</dt>
+              <dd className="m-0 text-paper">{text.artifact}</dd>
+            </div>
+          )}
+        </dl>
+      )}
 
       <div>
         <h3 className={`mb-1 ${LABEL}`}>{t.table.npcNotes}</h3>
@@ -219,7 +246,11 @@ function NpcSection({ npc }: { npc: Npc }) {
     <Section
       id={`npc-${npc.id}`}
       title={text.name}
-      summary={`${t.sheet.hp} ${vitals.hp}/${npc.hp} · ${t.sheet.mp} ${vitals.mp}/${npc.mp} · ${t.table.npcArmor} ${vitals.armor}`}
+      summary={[
+        `${t.sheet.hp} ${vitals.hp}/${npc.hp}`,
+        `${t.sheet.mp} ${vitals.mp}/${npc.mp}`,
+        ...(hasArmor(npc) ? [`${t.table.npcArmor} ${vitals.armor}`] : []),
+      ].join(' · ')}
     >
       <NpcCard npc={npc} vitals={vitals} setVitals={setVitals} reset={reset} />
     </Section>

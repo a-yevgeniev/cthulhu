@@ -34,6 +34,12 @@ const SERVER_URL = import.meta.env.VITE_COC7_SERVER_URL ?? 'http://localhost:400
 
 type Status = 'disconnected' | 'connecting' | 'connected';
 
+/** What the server says about a room code typed into the join form. */
+export type RoomLookup =
+  | { status: 'found'; taken: string[]; scenario: string | null }
+  | { status: 'notFound' }
+  | { status: 'unreachable' };
+
 interface TableState {
   status: Status;
   roomCode: string | null;
@@ -66,7 +72,7 @@ interface TableContextValue extends TableState {
   createRoom: (name: string, scenario?: string) => void;
   joinRoom: (roomCode: string, name: string, characterKey: string) => void;
   /** Which investigators are already at that room's table (null if it can't be asked). */
-  fetchTakenCharacters: (roomCode: string) => Promise<string[] | null>;
+  lookUpRoom: (roomCode: string) => Promise<RoomLookup>;
   leaveRoom: () => void;
   selectCharacter: (id: string | null) => void;
   rollSkill: (args: { skill: number; label?: string; difficulty?: Difficulty; modifierDice?: number; secret?: boolean }) => void;
@@ -248,15 +254,16 @@ export function TableProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const fetchTakenCharacters = useCallback(
+  const lookUpRoom = useCallback(
     (roomCode: string) =>
-      new Promise<string[] | null>((resolve) => {
+      new Promise<RoomLookup>((resolve) => {
         const socket = ensureSocket();
-        // Never leave the join form waiting: no answer is as good as "unknown".
-        const timer = window.setTimeout(() => resolve(null), 4000);
+        // Never leave the join form waiting. The server sleeps between sessions, so give a cold
+        // start time to answer; the form asks again if even that isn't enough.
+        const timer = window.setTimeout(() => resolve({ status: 'unreachable' }), 8000);
         socket.emit(SOCKET_EVENTS.takenCharacters, { roomCode }, (res: TakenCharactersResponse) => {
           window.clearTimeout(timer);
-          resolve(res.ok ? res.taken : null);
+          resolve(res.ok ? { status: 'found', taken: res.taken, scenario: res.scenario ?? null } : { status: 'notFound' });
         });
       }),
     [],
@@ -367,7 +374,7 @@ export function TableProvider({ children }: { children: ReactNode }) {
         ...state,
         createRoom,
         joinRoom,
-        fetchTakenCharacters,
+        lookUpRoom,
         leaveRoom,
         selectCharacter,
         rollSkill,

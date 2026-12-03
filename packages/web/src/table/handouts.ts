@@ -3,15 +3,7 @@ import corbittDagger from '../assets/handouts/corbitt-dagger.jpg';
 import cultSymbol from '../assets/handouts/cult-symbol.png';
 import firstFloor from '../assets/handouts/first-floor.png';
 import secondFloor from '../assets/handouts/second-floor.png';
-
-/** The prepared scenarios a room can be opened for. The id is what the server stores on the
- * room; the display name lives in `Translations.scenarios`. */
-export const SCENARIO_IDS = ['haunting'] as const;
-export type ScenarioId = (typeof SCENARIO_IDS)[number];
-
-export function isScenarioId(value: unknown): value is ScenarioId {
-  return typeof value === 'string' && (SCENARIO_IDS as readonly string[]).includes(value);
-}
+import type { ScenarioId } from './scenarios';
 
 /** An image the Keeper can put in front of the whole table. Bundled with the app rather than
  * uploaded, so showing one only ever sends its id — see `ShownHandout` in coc7-protocol.
@@ -44,9 +36,9 @@ export const HANDOUTS: Handout[] = [
 /** Matches the server's cap on how many images can be up at once. */
 export const MAX_SHOWN_HANDOUTS = 6;
 
-/** A scenario room offers that scenario's handouts; an open table (no scenario) offers them all. */
+/** A scenario room offers that scenario's handouts; a free table offers none of them. */
 export function handoutsFor(scenario: string | null): Handout[] {
-  return scenario ? HANDOUTS.filter((h) => h.scenario === scenario) : HANDOUTS;
+  return HANDOUTS.filter((h) => h.scenario === scenario);
 }
 
 export function findHandout(id: string | null): Handout | undefined {

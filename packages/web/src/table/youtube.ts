@@ -1,8 +1,9 @@
-/** The Table's background-music playlist: a public YouTube playlist of Call of Cthulhu ambience
- * by Forsaken Tunes. Nothing is hosted or re-encoded here — every client plays it through
- * YouTube's own embedded player. */
-export const MUSIC_PLAYLIST_ID = 'PLeZv1JEy2s8dmJguTQZRWmnY5-azK70EB';
-export const MUSIC_PLAYLIST_URL = `https://www.youtube.com/playlist?list=${MUSIC_PLAYLIST_ID}`;
+/** The Table's background music. Nothing is hosted or re-encoded here — every client plays it
+ * through YouTube's own embedded player. Which tracks a room offers is per scenario
+ * (scenarios.ts). */
+import { ORIGINAL_SCENARIO } from './scenarios';
+
+export const playlistUrl = (playlistId: string) => `https://www.youtube.com/playlist?list=${playlistId}`;
 
 /** Only the slice of the IFrame Player API this app uses (there's no first-party types package). */
 export interface YTPlayer {
@@ -73,13 +74,6 @@ export interface MusicTrack {
   id: string;
   title: string;
 }
-
-/** Tracks every Keeper gets alongside the playlist's, for ones the playlist doesn't have. The
- * playlist is someone else's on YouTube, so a track worth keeping goes here instead. */
-export const BUILT_IN_TRACKS: MusicTrack[] = [
-  { id: 'JLcvz9C-AR0', title: '1920s Jazz Music' },
-  { id: 'n8Na1oEh0-I', title: 'The Haunting (Graham Plowman)' },
-];
 
 const titleCache = new Map<string, string>();
 
@@ -187,10 +181,15 @@ export function saveTrackLevels(levels: Record<string, number>): void {
 const OWN_TRACKS_KEY = 'coc7-music-tracks';
 export const MAX_OWN_TRACKS = 50;
 
+/** Each shelf (see `shelfOf`) has its own list. The original scenario keeps the key used before
+ * there were shelves, so tracks saved back then are still its own, with nothing to move. */
+const ownTracksKey = (shelf: string) =>
+  shelf === ORIGINAL_SCENARIO ? OWN_TRACKS_KEY : `${OWN_TRACKS_KEY}:${shelf || 'free'}`;
+
 /** Tracks the Keeper has added themselves, kept on this device between sessions. */
-export function loadOwnTracks(): MusicTrack[] {
+export function loadOwnTracks(shelf: string): MusicTrack[] {
   try {
-    const parsed = JSON.parse(localStorage.getItem(OWN_TRACKS_KEY) ?? '[]') as unknown;
+    const parsed = JSON.parse(localStorage.getItem(ownTracksKey(shelf)) ?? '[]') as unknown;
     if (!Array.isArray(parsed)) return [];
     return parsed
       .filter((t): t is MusicTrack => !!t && typeof t.id === 'string' && VIDEO_ID.test(t.id) && typeof t.title === 'string')
@@ -200,9 +199,9 @@ export function loadOwnTracks(): MusicTrack[] {
   }
 }
 
-export function saveOwnTracks(tracks: MusicTrack[]): void {
+export function saveOwnTracks(shelf: string, tracks: MusicTrack[]): void {
   try {
-    localStorage.setItem(OWN_TRACKS_KEY, JSON.stringify(tracks.slice(0, MAX_OWN_TRACKS)));
+    localStorage.setItem(ownTracksKey(shelf), JSON.stringify(tracks.slice(0, MAX_OWN_TRACKS)));
   } catch {
     // not remembered; harmless
   }

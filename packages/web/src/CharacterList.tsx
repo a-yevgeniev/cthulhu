@@ -86,6 +86,11 @@ export default function CharacterList({ onOpen }: { onOpen: (id: string) => void
                 <div className="flex-1">
                   <span className="block font-display text-base text-paper">{flavor.name}</span>
                   <span className="block text-xs text-paper-dim">{flavor.occupation}</span>
+                  {template.scenarios && (
+                    <span className="block text-[10px] uppercase tracking-wider text-brass">
+                      {template.scenarios.map((id) => t.scenarios[id]).join(' · ')}
+                    </span>
+                  )}
                   <span className="mt-1 block text-xs text-paper-dim/80">{flavor.notes}</span>
                 </div>
                 <button

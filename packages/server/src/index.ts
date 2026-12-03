@@ -277,7 +277,7 @@ io.on('connection', (socket: Socket) => {
       ack({ ok: false, error: 'Room not found.' });
       return;
     }
-    ack({ ok: true, taken: takenCharacterKeys(room) });
+    ack({ ok: true, taken: takenCharacterKeys(room), scenario: room.scenario });
   });
 
   // A reload or a dropped connection gives the client a fresh socket; this puts the same player

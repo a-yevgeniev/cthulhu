@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { derivedStats, maxSanity, type Difficulty, type SanityRollResult } from 'coc7-engine';
 import type { LedgerEntry } from 'coc7-protocol';
-import { useTable } from './TableContext';
+import { useTable, type RoomLookup } from './TableContext';
 import { useLocale } from '../i18n/LocaleContext';
 import { useCharacters } from '../CharacterContext';
-import { PREGEN_TEMPLATES, damageNotation, type CharacterWeapon } from '../character';
+import { PREGEN_TEMPLATES, weaponDamageNotation, type CharacterWeapon } from '../character';
 import { rollDisplay } from '../successLevel';
 import Die from '../Die';
 import DiceGroups from '../DiceGroups';
@@ -16,7 +16,7 @@ import RollPicker from './RollPicker';
 import ResourceTracker from '../ResourceTracker';
 import Section from './Section';
 import { HandoutCue, HandoutDisplay, HandoutLibrary } from './HandoutPanels';
-import { SCENARIO_IDS, isScenarioId, type ScenarioId } from './handouts';
+import { SCENARIO_IDS, isScenarioId, type ScenarioId } from './scenarios';
 import {
   inviteCodeFromUrl,
   inviteUrl,
@@ -29,7 +29,7 @@ import { BRASS_BTN, FIELD, GHOST_BTN, LABEL } from './styles';
 
 function ConnectForm() {
   const { t } = useLocale();
-  const { status, error, resumeFailed, createRoom, joinRoom, fetchTakenCharacters, clearError, selectCharacter, selectedCharacterId } =
+  const { status, error, resumeFailed, createRoom, joinRoom, lookUpRoom, clearError, selectCharacter, selectedCharacterId } =
     useTable();
   const { characters, createPregenCharacter } = useCharacters();
   // Arriving from an invite link means the player wants to join that room, not make a new one.
@@ -46,33 +46,48 @@ function ConnectForm() {
 
   const connecting = status === 'connecting';
 
-  // Ready-made investigators the player can take that they haven't taken yet. Joining offers every
-  // scenario's, since the player doesn't know which scenario the room was opened for until they're in.
-  const readyMade = PREGEN_TEMPLATES.filter(
-    (p) => p.scenarios && p.scenarios.length > 0 && !characters.some((c) => c.pregenKey === p.key),
-  );
-  const PREGEN_PREFIX = 'pregen:';
-
-  // Which investigators the room's table already has, so they can be greyed out before anyone
-  // taps them. The server refuses a taken one regardless; this just saves the round trip.
-  const [taken, setTaken] = useState<string[]>([]);
+  // What the typed code leads to: the room's scenario decides which ready-made investigators are
+  // offered, and the ones its table already has are greyed out before anyone taps them (the server
+  // refuses a taken one regardless; this just saves the round trip). Null until there's an answer.
+  const code = roomCode.trim();
+  const codeEntered = code.length >= 4;
+  const [answer, setAnswer] = useState<{ code: string; room: RoomLookup } | null>(null);
   useEffect(() => {
-    const code = roomCode.trim();
-    if (mode !== 'join' || code.length < 4) {
-      setTaken([]);
-      return;
-    }
+    if (mode !== 'join' || !codeEntered) return;
     let cancelled = false;
-    const timer = window.setTimeout(() => {
-      void fetchTakenCharacters(code).then((keys) => {
-        if (!cancelled) setTaken(keys ?? []);
+    let timer: number;
+    const ask = () =>
+      void lookUpRoom(code).then((room) => {
+        if (cancelled) return;
+        setAnswer({ code, room });
+        if (room.status === 'unreachable') timer = window.setTimeout(ask, 2000);
       });
-    }, 300);
+    timer = window.setTimeout(ask, 300);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [mode, roomCode, fetchTakenCharacters]);
+  }, [mode, code, codeEntered, lookUpRoom]);
+  // An answer for a code that has since been edited says nothing about the one on screen.
+  const room = codeEntered && answer?.code === code ? answer.room : null;
+  const taken = room?.status === 'found' ? room.taken : [];
+
+  // The room's scenario's ready-made investigators that this device doesn't have yet. Until the
+  // room is known, and at a free table, only the player's own are offered.
+  const readyMade =
+    room?.status === 'found' && isScenarioId(room.scenario)
+      ? PREGEN_TEMPLATES.filter(
+          (p) => p.scenarios?.includes(room.scenario as ScenarioId) && !characters.some((c) => c.pregenKey === p.key),
+        )
+      : [];
+  const PREGEN_PREFIX = 'pregen:';
+  const roomNote = !codeEntered
+    ? t.table.joinEnterCode
+    : room === null || room.status === 'unreachable'
+      ? t.table.joinLookingUp
+      : room.status === 'notFound'
+        ? t.table.joinNoRoom
+        : null;
 
   function handleSelectCharacter(value: string) {
     clearError();
@@ -132,9 +147,40 @@ function ConnectForm() {
         </button>
       </div>
 
+      {/* The code comes first: it decides which investigators can be offered below. */}
+      {mode === 'join' && (
+        <label className="flex flex-col gap-1.5">
+          <span className={LABEL}>{t.table.roomCode}</span>
+          <input
+            type="text"
+            value={roomCode}
+            onChange={(e) => {
+              setRoomCode(e.target.value.toUpperCase());
+              clearError();
+            }}
+            placeholder={t.table.roomCodePlaceholder}
+            className={`${FIELD} px-4 py-3 font-display text-2xl uppercase tracking-widest`}
+          />
+          {roomNote ? (
+            <span role="status" className={`text-xs ${room?.status === 'notFound' ? 'text-oxblood' : 'text-paper-dim'}`}>
+              {roomNote}
+            </span>
+          ) : (
+            room?.status === 'found' &&
+            isScenarioId(room.scenario) && (
+              <span role="status" className="text-xs text-brass">
+                {t.scenarios[room.scenario]}
+              </span>
+            )
+          )}
+        </label>
+      )}
+
       {mode === 'join' &&
         (noChoices ? (
-          <p className="text-sm text-paper-dim">{t.table.noCharacters}</p>
+          // Without a known room there may be investigators still to come, so don't send the
+          // player off to make one yet; the note under the room code says what's happening.
+          room?.status === 'found' && <p className="text-sm text-paper-dim">{t.table.noCharacters}</p>
         ) : (
           <label className="flex flex-col gap-1.5">
             <span className={LABEL}>{t.table.playAs}</span>
@@ -186,14 +232,15 @@ function ConnectForm() {
       {mode === 'create' && (
         <div className="flex flex-col gap-1.5">
           <span className={LABEL}>{t.table.scenarioLabel}</span>
-          <div className="flex gap-2">
+          {/* Stacked: scenario names are too long to share a row on a phone. */}
+          <div className="flex flex-col gap-2">
             {[...SCENARIO_IDS, ''].map((id) => (
               <button
                 key={id || 'free'}
                 type="button"
                 aria-pressed={scenario === id}
                 onClick={() => setScenario(id as ScenarioId | '')}
-                className={`flex-1 border py-2 text-xs uppercase tracking-wider transition-colors ${
+                className={`min-h-11 border px-3 py-2 text-xs uppercase tracking-wider transition-colors ${
                   scenario === id ? 'border-brass text-brass' : 'border-ink-line text-paper-dim'
                 }`}
               >
@@ -202,22 +249,6 @@ function ConnectForm() {
             ))}
           </div>
         </div>
-      )}
-
-      {mode === 'join' && (
-        <label className="flex flex-col gap-1.5">
-          <span className={LABEL}>{t.table.roomCode}</span>
-          <input
-            type="text"
-            value={roomCode}
-            onChange={(e) => {
-              setRoomCode(e.target.value.toUpperCase());
-              clearError();
-            }}
-            placeholder={t.table.roomCodePlaceholder}
-            className={`${FIELD} px-4 py-3 font-display text-2xl uppercase tracking-widest`}
-          />
-        </label>
       )}
 
       {resumeFailed && !error && <p className="text-sm text-paper-dim">{t.table.resumeFailed}</p>}
@@ -376,7 +407,7 @@ function RollComposer() {
     const derived = derivedStats(character.characteristics, character.age);
     try {
       rollNotation({
-        notation: damageNotation(weapon.damage, derived.damageBonus),
+        notation: weaponDamageNotation(character, weapon, derived.damageBonus),
         label: `${weapon.name} (${t.sheet.damage})`,
         secret,
       });

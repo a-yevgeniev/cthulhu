@@ -49,7 +49,7 @@ export function CharacterProvider({ children }: { children: ReactNode }) {
         return c.id;
       },
       createPregenCharacter(template, t) {
-        const c = createPregenInvestigator(template, t.skills, t.pregens[template.key]);
+        const c = createPregenInvestigator(template, t.skills, t.specialities, t.pregens[template.key]);
         setCharacters((prev) => [c, ...prev]);
         return c.id;
       },

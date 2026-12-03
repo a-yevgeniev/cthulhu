@@ -117,12 +117,14 @@ export interface Translations {
   };
   /** Localized display names for the default 7e skill list, keyed by the stable skill key. */
   skills: Record<string, string>;
+  /** Names of the specialisations ready-made investigators have (see PregenTemplate.specialities). */
+  specialities: Record<string, string>;
   /** Localized abbreviations for the eight characteristics (STR/CON/SIZ/DEX/APP/INT/POW/EDU),
    * keyed by the English abbreviation used throughout the engine and Investigator data. */
   characteristicNames: Record<string, string>;
   /** Flavor text for the ready-made investigators (character.ts's PREGEN_TEMPLATES), keyed the
-   * same way. Original archetypes — see the Legal note in CLAUDE.md and the comment above
-   * PREGEN_TEMPLATES for why these aren't lifted from a published scenario. */
+   * same way. Written for this app — see the Legal note in CLAUDE.md and the comment above
+   * PREGEN_TEMPLATES for why published wording isn't copied. */
   pregens: Record<
     string,
     { name: string; occupation: string; notes: string; inventory: string[]; weaponName?: string }
@@ -208,8 +210,12 @@ export interface Translations {
     musicPlaylistGroup: string;
     musicRemove: string;
     musicLevelNote: string;
+    musicEmptyHint: string;
     scenarioLabel: string;
     scenarioNone: string;
+    joinEnterCode: string;
+    joinLookingUp: string;
+    joinNoRoom: string;
     inviteLink: string;
     inviteCopied: string;
     handoutsHeading: string;
@@ -238,8 +244,8 @@ export interface Translations {
       name: string;
       tagline: string;
       rolls: Record<string, string>;
-      spells: string;
-      artifact: string;
+      spells?: string;
+      artifact?: string;
       notes: string[];
     }
   >;
@@ -483,8 +489,89 @@ export const en: Translations = {
     notes: 'Notes',
   },
   skills: enSkills,
+  specialities: {
+    woodCarving: 'Art/Craft (Wood Carving)',
+    conjuring: 'Art/Craft (Conjuring)',
+    writing: 'Art/Craft (Writing)',
+    photography: 'Art/Craft (Photography)',
+    sketching: 'Art/Craft (Sketching)',
+    literature: 'Art/Craft (Literature)',
+    latin: 'Language (Latin)',
+    spanish: 'Language (Spanish)',
+    french: 'Language (French)',
+    italian: 'Language (Italian)',
+    biology: 'Science (Biology)',
+    chemistry: 'Science (Chemistry)',
+    pharmacology: 'Science (Pharmacology)',
+    geology: 'Science (Geology)',
+    forensics: 'Science (Forensics)',
+    physics: 'Science (Physics)',
+    explosives: 'Demolitions',
+  },
   characteristicNames: enCharacteristicNames,
   pregens: {
+    davidWilcox: {
+      name: 'David Wilcox ("The Amazing Craigen")',
+      occupation: 'Stage Magician',
+      notes: 'A showman who knows how every trick is done and still hopes to meet one he cannot explain. Quick-handed, sociable, never without a deck of cards.',
+      inventory: ['Case of stage props', 'Marked decks and flash powder', 'Lockpicks', 'Handcuffs and key', 'Lucky dime from his teacher', '$10 in cash'],
+      weaponName: '.38 Revolver',
+    },
+    jacobGibson: {
+      name: 'Jacob Gibson',
+      occupation: 'Janitor',
+      notes: 'The university handyman everyone calls when something needs fixing, or opening quietly. Soft-spoken, very strong, and unimpressed by people who think themselves better.',
+      inventory: ['Toolbox', 'Work overalls', 'Cigarettes and lighter', '$10 in cash'],
+      weaponName: 'Wrench',
+    },
+    geraldineThornhill: {
+      name: 'Geraldine "Gerry" Thornhill',
+      occupation: 'Journalist',
+      notes: "A newspaper writer drawn to the stories respectable reporters avoid, much to her editors' dismay. She says she grew up in a haunted house and means to prove the spirit world is real.",
+      inventory: ['Notebook and pencil', 'Camera and film', 'Flask of good Canadian whisky', '$10 in cash'],
+      weaponName: 'Switchblade',
+    },
+    jessicaBrooks: {
+      name: 'Jessica Brooks',
+      occupation: 'Mystery Writer',
+      notes: 'A cheerful, endlessly curious author of detective novels with friends in several police stations. She cannot leave a puzzle alone, and has joined more than one amateur investigation.',
+      inventory: ['Chevrolet Superior', 'Binoculars', 'Carbide lamp', 'Pens and pencils', 'Remington typewriter', "Grandfather's magnifying glass", '$10 in cash'],
+    },
+    johnLucas: {
+      name: 'Dr. John Lucas',
+      occupation: 'Doctor',
+      notes: 'A respected, old-fashioned physician from New York State, punctual and sharply sceptical. He believes compassion is what separates people from beasts, and is not afraid of dirty work.',
+      inventory: ['Buick 121', 'Medical bag', 'Fountain pen', 'Prescription pad', 'Wristwatch', '$10 in cash'],
+      weaponName: 'Scalpel',
+    },
+    chrisParker: {
+      name: 'Chris Parker',
+      occupation: 'Geologist',
+      notes: 'A caver and geologist who likes a risk and is happiest underground, mapping a passage nobody has seen. Friendly, practical, usually dressed for the field.',
+      inventory: ['Rope', 'Helmet lamp', 'Hand torch', 'Two sets of caving clothes', '$10 in cash'],
+      weaponName: 'Large knife',
+    },
+    melissaDevries: {
+      name: 'Melissa DeVries',
+      occupation: 'Scientist',
+      notes: 'A very practical researcher, sometimes stern and insistent, who finds belief in the supernatural naive at best. She carries her own field kit and trusts what it tells her.',
+      inventory: ['Case of scientific equipment', 'Notebook and pencil', '$10 in cash'],
+      weaponName: '.22 Automatic',
+    },
+    stanleyAce: {
+      name: 'Stanley Ace',
+      occupation: 'Boxer',
+      notes: "An archaeology student who left the digs for the ring, to his family's disapproval. Friendly, confident and full of energy; old classmates call him when strength is needed.",
+      inventory: ['Boxing gloves', 'Training gear', 'Camera', 'St. Christopher medal', '$10 in cash'],
+      weaponName: 'Fists',
+    },
+    stefanSzczepolowski: {
+      name: 'Father Stefan Szczepolowski',
+      occupation: 'Catholic Priest',
+      notes: 'A young, quiet and observant priest whose sympathy keeps leading him into trouble. He helps out at a boxing gym and trusts the Lord to get him out again.',
+      inventory: ['Small gold crucifix', 'Worn pocket Bible', 'Fountain pen', 'Playing cards', 'Cigarettes', '$10 in cash'],
+      weaponName: 'Pocket knife',
+    },
     doctor: {
       name: 'Dr. Elena Voss',
       occupation: 'Physician',
@@ -631,8 +718,12 @@ export const en: Translations = {
     musicPlaylistGroup: 'Playlist',
     musicRemove: 'Remove from my tracks',
     musicLevelNote: 'Volume is remembered for each track.',
+    musicEmptyHint: 'No music for this table yet. Paste a YouTube link below to add a track.',
     scenarioLabel: 'Scenario',
     scenarioNone: 'Free table',
+    joinEnterCode: "Enter the room code to see that scenario's investigators.",
+    joinLookingUp: 'Looking for the room…',
+    joinNoRoom: 'No room with that code. Check it with the Keeper.',
     inviteLink: 'Invite link',
     inviteCopied: 'Link copied',
     handoutsHeading: 'Handouts',
@@ -652,6 +743,7 @@ export const en: Translations = {
   },
   scenarios: {
     haunting: 'The Haunting',
+    'darkness-hill': 'The Darkness Beneath the Hill',
   },
   handouts: {
     'cult-symbol': {
@@ -695,6 +787,88 @@ export const en: Translations = {
         'Armour comes from the ward: roll it once, and each point absorbs 1 damage.',
         'His filthy nails can infect. After a hit, the victim rolls Luck; on a failure a fever starts next day and CON rolls follow until it breaks or they die. Lost CON does not come back.',
         "He's cruel and patient: he wants to split the party and enjoys their suffering, and he hunts for Mythos knowledge.",
+      ],
+    },
+    winscott: {
+      name: 'Josh Winscott',
+      tagline: 'The man to be rescued',
+      rolls: {
+        brawl: 'Fighting (Brawl)',
+        sanity: 'Sanity',
+        dodge: 'Dodge',
+        creditRating: 'Credit Rating',
+        history: 'History',
+        throwSkill: 'Throw',
+        libraryUse: 'Library Use',
+        climb: 'Climb',
+        stealth: 'Stealth',
+        fastTalk: 'Fast Talk',
+        occult: 'Occult',
+        persuade: 'Persuade',
+        psychology: 'Psychology',
+        jump: 'Jump',
+        english: 'Language (English)',
+        french: 'Language (French)',
+      },
+      notes: [
+        'By the time he is found in the caves he is indefinitely insane.',
+      ],
+    },
+    degenerate: {
+      name: 'Degenerates',
+      tagline: 'Debased humans',
+      rolls: {
+        brawl: 'Fists and claws',
+        club: 'Club',
+        dodge: 'Dodge',
+        theft: 'Theft',
+        climb: 'Climb',
+        stealth: 'Stealth',
+        jump: 'Jump',
+      },
+      notes: [
+        'One attack a round.',
+        'These are average values. To vary one: STR 3d6×5, CON 2d6×5, SIZ (1d6+1)×5, DEX 4d6×5, INT 1d6×5, POW (2d6+2)×5.',
+        'The counters follow one of them at a time; Reset for the next.',
+      ],
+    },
+    ghast: {
+      name: 'Ghast',
+      tagline: 'Foul overseer',
+      rolls: {
+        brawl: 'Claws, fists or bite',
+        dodge: 'Dodge',
+        stealth: 'Stealth',
+        listen: 'Listen',
+      },
+      notes: [
+        'Two attacks a round. No armour.',
+        'Beating one gives the investigators 1d8 Sanity back, 8 at most in all.',
+        'The counters follow one of them at a time; Reset for the next.',
+      ],
+    },
+    serpentScientist: {
+      name: "S'sya-H'riss",
+      tagline: 'Serpent-folk scientist',
+      rolls: {
+        brawl: 'Claws',
+        knife: 'Knife',
+        bite: 'Bite',
+        dodge: 'Dodge',
+        intimidate: 'Intimidate',
+        biology: 'Science (Biology)',
+        chemistry: 'Science (Chemistry)',
+        stealth: 'Stealth',
+        spotHidden: 'Spot Hidden',
+        listen: 'Listen',
+        english: 'Language (English)',
+      },
+      spells: 'Mind Blast, Cloud Memory, Mesmerize, Brew Space Mead, Chant of Thoth, Shrivelling, Create Gate',
+      notes: [
+        'One attack a round.',
+        'The bite is venomous: unless the victim gets an Extreme success on a CON roll, they take another 1d8 damage.',
+        'Scales soak 1 point of every hit.',
+        'Health is 20 as printed in the book, though CON and SIZ would give 11.',
       ],
     },
   },
@@ -816,8 +990,89 @@ export const uk: Translations = {
     notes: 'Нотатки',
   },
   skills: ukSkills,
+  specialities: {
+    woodCarving: 'Мистецтво (різьблення по дереву)',
+    conjuring: 'Мистецтво (фокуси)',
+    writing: 'Мистецтво (письмо)',
+    photography: 'Мистецтво (фотографія)',
+    sketching: 'Мистецтво (замальовки)',
+    literature: 'Мистецтво (література)',
+    latin: 'Мова (латина)',
+    spanish: 'Мова (іспанська)',
+    french: 'Мова (французька)',
+    italian: 'Мова (італійська)',
+    biology: 'Наука (біологія)',
+    chemistry: 'Наука (хімія)',
+    pharmacology: 'Наука (фармакологія)',
+    geology: 'Наука (геологія)',
+    forensics: 'Наука (криміналістика)',
+    physics: 'Наука (фізика)',
+    explosives: 'Вибухівка',
+  },
   characteristicNames: ukCharacteristicNames,
   pregens: {
+    davidWilcox: {
+      name: 'Дейвід Вілкокс («Неймовірний Крейґен»)',
+      occupation: 'Фокусник',
+      notes: 'Артист, який знає, як зроблено кожен трюк, і все ще сподівається побачити той, що не зможе пояснити. Спритний, товариський і ніколи без колоди карт.',
+      inventory: ['Саквояж із реквізитом', 'Краплені колоди й порох для спалахів', 'Відмички', 'Наручники з ключем', '«Щасливий» десятицентовик від учителя', '10 доларів готівкою'],
+      weaponName: 'Револьвер .38',
+    },
+    jacobGibson: {
+      name: 'Джейкоб Ґібсон',
+      occupation: 'Прибиральник',
+      notes: 'Університетський майстер на всі руки, якого кличуть, коли треба щось полагодити — або тихо відчинити. Небалакучий, дуже сильний і не терпить зверхності.',
+      inventory: ['Ящик інструментів', 'Робочий комбінезон', 'Цигарки й запальничка', '10 доларів готівкою'],
+      weaponName: 'Гайковий ключ',
+    },
+    geraldineThornhill: {
+      name: 'Джеральдін «Джеррі» Торнгілл',
+      occupation: 'Журналістка',
+      notes: 'Газетярка, яку тягне до історій, що їх оминають «поважні» репортери, на превеликий клопіт редакторів. Каже, що виросла в будинку з привидами, і хоче довести: світ духів реальний.',
+      inventory: ['Нотатник й олівець', 'Фотоапарат і плівка', 'Фляжка доброго канадського віскі', '10 доларів готівкою'],
+      weaponName: 'Викидний ніж',
+    },
+    jessicaBrooks: {
+      name: 'Джессіка Брукс',
+      occupation: 'Письменниця',
+      notes: 'Життєрадісна й невгамовно цікава авторка детективів із приятелями в кількох поліційних відділках. Не може пройти повз загадку й не раз бралася за аматорське розслідування.',
+      inventory: ['Автівка «Шевроле Суперіор»', 'Бінокль', 'Карбідний ліхтар', 'Пера й олівці', 'Друкарська машинка «Ремінґтон»', 'Дідусева лупа', '10 доларів готівкою'],
+    },
+    johnLucas: {
+      name: 'Доктор Джон Лукас',
+      occupation: 'Лікар',
+      notes: 'Шанований лікар старої школи зі штату Нью-Йорк, пунктуальний і гостро скептичний. Вважає, що співчуття відрізняє людей від звірів, і не цурається брудної роботи.',
+      inventory: ['Автівка «Б’юїк 121»', 'Медичний саквояж', 'Перова ручка', 'Рецептурні бланки', 'Наручний годинник', '10 доларів готівкою'],
+      weaponName: 'Скальпель',
+    },
+    chrisParker: {
+      name: 'Кріс Паркер',
+      occupation: 'Геологиня',
+      notes: 'Геологиня й спелеологиня, яка любить ризик і найщасливіша під землею, складаючи мапу ще не баченого ходу. Привітна, практична, зазвичай у похідному одязі.',
+      inventory: ['Мотузки', 'Каска з ліхтарем', 'Ручний ліхтарик', 'Два комплекти одягу спелеолога', '10 доларів готівкою'],
+      weaponName: 'Великий ніж',
+    },
+    melissaDevries: {
+      name: 'Мелісса Девріс',
+      occupation: 'Науковиця',
+      notes: 'Дуже практична дослідниця, часом сувора й настирлива, яка вважає віру в містику щонайменше наївною. Носить із собою наукове обладнання й довіряє тому, що воно показує.',
+      inventory: ['Валізка з науковим обладнанням', 'Нотатник й олівець', '10 доларів готівкою'],
+      weaponName: 'Пістолет .22',
+    },
+    stanleyAce: {
+      name: 'Стенлі Ейс',
+      occupation: 'Боксер',
+      notes: 'Колишній студент-археолог, який проміняв розкопки на ринг — родина не в захваті. Доброзичливий, упевнений і невтомний; однокурсники кличуть його, коли потрібна сила.',
+      inventory: ['Боксерські рукавички', 'Спортивне приладдя', 'Фотоапарат', 'Медальйон зі св. Христофором', '10 доларів готівкою'],
+      weaponName: 'Кулаки',
+    },
+    stefanSzczepolowski: {
+      name: 'Отець Стефан Щеполовський',
+      occupation: 'Священник',
+      notes: 'Молодий, тихий і спостережливий католицький священник, якого співчуття постійно заводить у халепу. Допомагає в боксерській залі й покладається на Господа, коли треба виплутатися.',
+      inventory: ['Невелике золоте розп’яття', 'Пошарпана кишенькова Біблія', 'Перова ручка', 'Гральні карти', 'Цигарки', '10 доларів готівкою'],
+      weaponName: 'Кишеньковий ніж',
+    },
     doctor: {
       name: 'Др. Елена Восс',
       occupation: 'Лікарка',
@@ -963,8 +1218,12 @@ export const uk: Translations = {
     musicPlaylistGroup: 'Плейлист',
     musicRemove: 'Видалити з моїх треків',
     musicLevelNote: "Гучність запам'ятовується для кожного треку.",
+    musicEmptyHint: 'Для цього столу ще немає музики. Вставте посилання на YouTube нижче, щоб додати трек.',
     scenarioLabel: 'Пригода',
     scenarioNone: 'Вільний стіл',
+    joinEnterCode: 'Введіть код кімнати, щоб побачити персонажів цієї пригоди.',
+    joinLookingUp: 'Шукаємо кімнату…',
+    joinNoRoom: 'Кімнати з таким кодом немає. Перевірте його у Вартового.',
     inviteLink: 'Посилання-запрошення',
     inviteCopied: 'Посилання скопійовано',
     handoutsHeading: 'Роздаткові матеріали',
@@ -984,6 +1243,7 @@ export const uk: Translations = {
   },
   scenarios: {
     haunting: 'Привиддя',
+    'darkness-hill': 'Темрява під пагорбом',
   },
   handouts: {
     'cult-symbol': {
@@ -1027,6 +1287,88 @@ export const uk: Translations = {
         'Броня береться із захисту: киньте її один раз, і кожне очко поглинає 1 пошкодження.',
         'Його брудні нігті можуть заразити. Після влучання жертва кидає на талан; у разі провалу наступного дня починається гарячка, і йдуть кидки на СТА, доки вона не мине або жертва не помре. Втрачена СТА не відновлюється.',
         'Він злий і терплячий: хоче розділити групу, насолоджується стражданнями дослідників і полює на знання про Міфи.',
+      ],
+    },
+    winscott: {
+      name: 'Джош Вінскотт',
+      tagline: 'Той, кого треба врятувати',
+      rolls: {
+        brawl: 'Бій (рукопашний)',
+        sanity: 'Глузд',
+        dodge: 'Ухиляння',
+        creditRating: 'Достаток',
+        history: 'Історія',
+        throwSkill: 'Кидання',
+        libraryUse: 'Користування бібліотекою',
+        climb: 'Лазіння',
+        stealth: 'Непомітність',
+        fastTalk: 'Обман',
+        occult: 'Окультизм',
+        persuade: 'Переконливість',
+        psychology: 'Психологія',
+        jump: 'Стрибок',
+        english: 'Мова (англійська)',
+        french: 'Мова (французька)',
+      },
+      notes: [
+        'Коли його знаходять у печерах, він уже в повному божевіллі.',
+      ],
+    },
+    degenerate: {
+      name: 'Виродки',
+      tagline: 'Звироднілі люди',
+      rolls: {
+        brawl: 'Кулаки й пазурі',
+        club: 'Дрючок',
+        dodge: 'Ухиляння',
+        theft: 'Крадіжка',
+        climb: 'Лазіння',
+        stealth: 'Непомітність',
+        jump: 'Стрибок',
+      },
+      notes: [
+        'Одна атака за раунд.',
+        'Значення середні. Щоб зробити виродка іншим: СИЛ 3к6×5, СТА 2к6×5, РОЗ (1к6+1)×5, СПР 4к6×5, ІНТ 1к6×5, ВОЛ (2к6+2)×5.',
+        'Лічильники ведуть одного виродка; для наступного натисніть «Скинути».',
+      ],
+    },
+    ghast: {
+      name: 'Ґаст',
+      tagline: 'Мерзенний наглядач',
+      rolls: {
+        brawl: 'Пазурі, кулаки або укус',
+        dodge: 'Ухиляння',
+        stealth: 'Непомітність',
+        listen: 'Слух',
+      },
+      notes: [
+        'Дві атаки за раунд. Броні немає.',
+        'Перемога над ґастом повертає дослідникам 1к8 очок глузду, загалом щонайбільше 8.',
+        'Лічильники ведуть одного ґаста; для наступного натисніть «Скинути».',
+      ],
+    },
+    serpentScientist: {
+      name: 'С’сйа-Х’рісс',
+      tagline: 'Змієлюд-учений',
+      rolls: {
+        brawl: 'Пазурі',
+        knife: 'Ніж',
+        bite: 'Укус',
+        dodge: 'Ухиляння',
+        intimidate: 'Залякування',
+        biology: 'Наука (біологія)',
+        chemistry: 'Наука (хімія)',
+        stealth: 'Непомітність',
+        spotHidden: 'Пошук прихованого',
+        listen: 'Слух',
+        english: 'Мова (англійська)',
+      },
+      spells: '«Вибух розуму», «Затуманена пам’ять», «Гіпнозування жертви», «Космічна настоянка», «Наспів Тота», «Руйнування», «Створення воріт»',
+      notes: [
+        'Одна атака за раунд.',
+        'Укус отруйний: якщо жертва не здобуде екстремального успіху в кидку на СТА, вона зазнає ще 1к8 пошкоджень.',
+        'Луска поглинає 1 пошкодження з кожного влучання.',
+        'Очок здоров’я 20, як надруковано в книжці, хоча СТА і РОЗ дали б 11.',
       ],
     },
   },

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocale } from '../i18n/LocaleContext';
 import { useTable } from './TableContext';
 import { findHandout, handoutsFor } from './handouts';
+import { shelfOf } from './scenarios';
 import {
   deleteUpload,
   imageFileToDataUrl,
@@ -134,6 +135,7 @@ export function HandoutLibrary() {
   const { t } = useLocale();
   const { scenario, handouts, changeHandouts } = useTable();
   const bundled = handoutsFor(scenario);
+  const shelf = shelfOf(scenario);
   const isShown = (id: string) => handouts.some((h) => h.id === id);
   const [uploads, setUploads] = useState<UploadedHandout[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -142,13 +144,13 @@ export function HandoutLibrary() {
 
   useEffect(() => {
     let cancelled = false;
-    void loadUploads().then((saved) => {
+    void loadUploads(shelf).then((saved) => {
       if (!cancelled) setUploads(saved);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [shelf]);
 
   async function addFiles(files: FileList | null) {
     if (!files || files.length === 0) return;
@@ -166,6 +168,7 @@ export function HandoutLibrary() {
           title: titleFromFileName(file.name),
           dataUrl: await imageFileToDataUrl(file),
           createdAt: Date.now(),
+          scenario: shelf,
         };
         count += 1;
         setUploads((prev) => [...prev, handout]);

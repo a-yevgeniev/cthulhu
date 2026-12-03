@@ -201,11 +201,17 @@ the Keeper-only events validate and clamp every field server-side, and none of i
 client-supplied identity):
 
 - **Scenario rooms and invite links.** A room can be opened for a prepared scenario ("The
-  Haunting", the default; or a free table). `?room=CODE` opens the Table tab on the join form;
-  the last name and scenario are remembered. Ready-made investigators are tagged with the
-  scenarios they belong to.
-- **Keeper music.** The Keeper picks a track from a YouTube playlist, plays/stops and sets the
-  volume; every client plays it through YouTube's embedded player (no audio touches the
+  Haunting", the default; "The Darkness Beneath the Hill"; or a free table). Scenarios are
+  declared in `table/scenarios.ts`, and each has its own content: bundled handouts, NPCs and
+  music are tagged with or listed under a scenario, and what a Keeper adds on their device
+  (images, tracks) sits on that scenario's "shelf". Records saved before there were two
+  scenarios are read as The Haunting's and never rewritten. A free table has no bundled
+  content. The second scenario has investigators and Keeper cards but no bundled handouts or
+  music — plan in
+  [`docs/plan-darkness-beneath-the-hill.md`](docs/plan-darkness-beneath-the-hill.md).
+  `?room=CODE` opens the Table tab on the join form; the last name and scenario are remembered.
+- **Keeper music.** The Keeper picks a track from the scenario's list (a YouTube playlist and/or
+  single tracks), plays/stops and sets the volume; every client plays it through YouTube's embedded player (no audio touches the
   server, no playback position is synced). Only the Keeper sees the player; listeners get a
   hidden one and a local mute.
 - **Handouts.** The Keeper shows images to the whole table, **several at once** (up to six),
@@ -222,7 +228,12 @@ client-supplied identity):
   rolls.
 - **Players join as an investigator — no guests.** Only one *connected* player may hold a given
   investigator, enforced on the server (`characterKey`); the join form greys out taken ones. A
-  dropped holder frees the seat. The Keeper plays no investigator.
+  dropped holder frees the seat. The Keeper plays no investigator. Ready-made investigators are
+  tagged with the scenarios they belong to, and the join form offers them only once the typed
+  room code is known to be for one (`room:taken` returns the room's scenario); before that, and at
+  a free table, only the player's own are listed. Those for the second scenario take their
+  numbers from filled sheets, with descriptions written for this app; a sheet's named
+  specialisations are `PregenTemplate.specialities`.
 - **Roll picker.** A side panel (`RollPicker`) with the investigator's characteristics first,
   then skills (searchable); tapping a row rolls it. The investigator's HP, MP, Luck and SAN sit
   on the room screen itself as −/+ counters (`Vitals`, sharing `ResourceTracker` with the
@@ -230,9 +241,12 @@ client-supplied identity):
   still has one — though the server's `roll:sanity` and the ledger's rendering of it remain.
 - **Keeper NPCs.** `table/npcs.ts` holds a scenario's non-player characters (numbers only; names
   and cues live in `Translations.npcs`). The Keeper gets a collapsible stat card per NPC with
-  tap-to-roll characteristics, skills, attack, damage and armour, plus HP/MP/armour counters kept
-  on the Keeper's device per room. Walter Corbitt ships for The Haunting, transcribed from the
-  Ukrainian Quick-Start; cues are paraphrased rather than copied.
+  tap-to-roll characteristics, skills, attacks, damage and armour (rolled or fixed), plus
+  HP/MP/armour counters kept on the Keeper's device per room — one set per card, so a pack of
+  monsters is tracked one at a time. Walter Corbitt ships for The Haunting, transcribed from the
+  Ukrainian Quick-Start; Josh Winscott, the degenerates, the ghast and S'sya-H'riss ship for the
+  second scenario. Numbers only; cues are paraphrased rather than copied. S'sya-H'riss has the
+  printed 20 HP although CON and SIZ give 11.
 - **Keeper's own music.** Beyond the playlist, the Keeper can paste a YouTube link
   (`parseYouTubeId`) to add a track; oEmbed checks it's playable and names it, and it's kept in
   the Keeper's localStorage. The room still only ever receives a video id.
