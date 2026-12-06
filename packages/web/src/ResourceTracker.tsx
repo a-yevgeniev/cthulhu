@@ -6,17 +6,22 @@ function clamp(n: number, min: number, max: number): number {
 }
 
 /** A current/max counter with − and + buttons — HP, MP, SAN, Luck. Shared by the character sheet
- * and the Table room, so both show and change the same numbers the same way. */
+ * and the Table room, so both show and change the same numbers the same way. With `onRoll` it
+ * also carries a Roll button: a d100 against the current number (a Luck roll, a Sanity roll). */
 export default function ResourceTracker({
   label,
   current,
   max,
   onChange,
+  onRoll,
+  rollLabel,
 }: {
   label: string;
   current: number;
   max?: number;
   onChange: (next: number) => void;
+  onRoll?: () => void;
+  rollLabel?: string;
 }) {
   return (
     <div className="flex flex-col items-center gap-1.5 border border-ink-line px-2 py-3">
@@ -43,6 +48,16 @@ export default function ResourceTracker({
           +
         </button>
       </div>
+      {onRoll && (
+        <button
+          type="button"
+          aria-label={`${rollLabel ?? 'Roll'} ${label}`}
+          onClick={onRoll}
+          className={`mt-0.5 min-h-9 w-full px-2 text-[11px] uppercase tracking-wider ${GHOST_BTN}`}
+        >
+          {rollLabel ?? 'Roll'}
+        </button>
+      )}
     </div>
   );
 }

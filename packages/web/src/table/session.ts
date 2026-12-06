@@ -79,6 +79,55 @@ export function clearSession(): void {
   }
 }
 
+/** A seat this device holds in some room, kept after leaving so it can be taken up again. The
+ * session above is the one to return to by itself; these are the ones the player can choose. */
+export interface SavedRoom extends TableSession {
+  isKeeper: boolean;
+  /** The name the seat sits under. */
+  name: string;
+  scenario: string | null;
+  lastVisit: number;
+}
+
+const ROOMS_KEY = 'coc7-table-rooms';
+const MAX_SAVED_ROOMS = 8;
+
+function isSavedRoom(value: unknown): value is SavedRoom {
+  const r = value as Partial<SavedRoom> | null;
+  return (
+    !!r &&
+    typeof r.roomCode === 'string' &&
+    typeof r.playerId === 'string' &&
+    typeof r.token === 'string' &&
+    typeof r.isKeeper === 'boolean' &&
+    typeof r.name === 'string' &&
+    (r.scenario === null || typeof r.scenario === 'string') &&
+    typeof r.lastVisit === 'number'
+  );
+}
+
+/** Most recently visited first. */
+export function savedRooms(): SavedRoom[] {
+  try {
+    const list: unknown = JSON.parse(read(ROOMS_KEY) ?? '[]');
+    return Array.isArray(list) ? list.filter(isSavedRoom).sort((a, b) => b.lastVisit - a.lastVisit) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Records a visit. A device keeps one seat per room as a player and one as its Keeper (so trying
+ * out both in two tabs of one browser doesn't lose the Keeper's); a newer one replaces it. */
+export function rememberRoom(room: SavedRoom): void {
+  const others = savedRooms().filter((r) => r.roomCode !== room.roomCode || r.isKeeper !== room.isKeeper);
+  write(ROOMS_KEY, JSON.stringify([room, ...others].slice(0, MAX_SAVED_ROOMS)));
+}
+
+export function forgetRoom(playerId: string): void {
+  write(ROOMS_KEY, JSON.stringify(savedRooms().filter((r) => r.playerId !== playerId)));
+  if (savedSession()?.playerId === playerId) clearSession();
+}
+
 /** Which investigator this device plays at the table; survives leaving a room and reloads. */
 const CHARACTER_KEY = 'coc7-table-character';
 export const rememberedCharacterId = () => read(CHARACTER_KEY) || null;

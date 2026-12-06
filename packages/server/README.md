@@ -21,7 +21,7 @@ npm run dev    # tsx watch src/index.ts, restarts on save
 npm start      # tsx src/index.ts
 ```
 
-Listens on `PORT` (default `4000`). The ledger persists to `COC7_DB_PATH` (default
+Listens on `PORT` (default `4000`). Rooms and the ledger persist to `COC7_DB_PATH` (default
 `./coc7-table.sqlite` locally, gitignored; `/data/coc7-table.sqlite` on the mounted volume in
 production). `COC7_CORS_ORIGIN` restricts which origin may connect — set in `fly.toml` to
 `https://a-yevgeniev.github.io`, the deployed web app's origin; defaults to `*` locally.
@@ -39,19 +39,29 @@ production). `COC7_CORS_ORIGIN` restricts which origin may connect — set in `f
 - `room:resume` — after a reload or a dropped connection the client sends the room code, its
   player id and the `resumeToken` it was given on create/join, and gets the same payload as a
   join, as the same player (same role, same ledger view). Both must match: ids are public to the
-  room, tokens are not. A disconnect only marks a player away; the room keeps them, so this works
-  as long as the server process stays up. After a restart the room is gone and resuming fails.
+  room, tokens are not. A disconnect only marks a player away; the room keeps them. A refusal
+  says why: `gone` (no such room) or `seatLost` (the room is there, but someone else has since
+  taken that investigator).
+- `room:status` — for a device's "my rooms" list: up to 20 seats, each presented with its token,
+  answered with `open` (role, name, scenario, how many are connected, whether the Keeper is),
+  `seatLost` or `gone`. It changes nothing, and there is no way to list rooms without a seat.
+- **Rooms outlive the process** — which matters here, since an idle machine is stopped. Seats
+  (with a SHA-256 of each token, never the token), scenario, music and bundled handouts are
+  written to SQLite as they change (`room_state` and `seats`; created if missing, so an older
+  database needs no migration), and a room is rebuilt the first time anyone asks for it, with
+  everybody marked away and the music stopped. Uploaded handout images are never written to
+  disk, so they're no longer on display afterwards. Rooms nobody has entered or left for 90 days
+  are let go at the next start (their codes and ledgers stay).
 - `roll:skill` / `roll:notation` / `roll:sanity` — the client sends parameters, the server
   calls the engine and is the single source of truth for the result. A `secret: true` roll (or
   a Sanity check, which defaults to secret) broadcasts only to the roller and the Keeper.
 - `roll:request` — the Keeper asks a specific connected player for a named roll; the target
   gets a `roll:prompt` they can act on from their own sheet.
 - `music:set` — the Keeper alone sets the room's background music (a YouTube video id, title,
-  playing/stopped, volume 0-100). The server validates and clamps every field, keeps it on the
-  in-memory room, and broadcasts `music:state` to everyone; it also rides along in the create/
-  join responses so late joiners start in step. No audio ever touches the server — each client
-  plays the video through YouTube's embedded player. Not persisted: like the room itself it
-  doesn't survive a restart.
+  playing/stopped, volume 0-100). The server validates and clamps every field, keeps it with the
+  room, and broadcasts `music:state` to everyone; it also rides along in the create/join
+  responses so late joiners start in step. No audio ever touches the server — each client plays
+  the video through YouTube's embedded player.
 - `handout:set` — the Keeper alone chooses which images the whole table sees, up to six at once.
   One step per message: `show` an image, `hide` one by id, or `clear` them all. An image is either
   one of the web app's bundled handouts, by slug id, or one the Keeper uploaded: a
@@ -66,13 +76,9 @@ production). `COC7_CORS_ORIGIN` restricts which origin may connect — set in `f
 
 ## Known limitations (this is a first vertical slice of Phase 4, not the full plan)
 
-- **Rooms don't survive a server restart.** Room/player state lives in memory
-  (`src/rooms.ts`) for live socket routing; only the ledger is durable in SQLite. Restarting
-  the server means everyone has to rejoin, and the Keeper's room won't be resumable via the
-  same code (a new room would need to be created). Fine for a single session; not fine for
-  anything long-running.
-- **No reconnect-with-identity.** Reloading the browser tab loses your player ID — you rejoin
-  as a new player. There's no session token or localStorage-based resume.
+- **A seat belongs to a device.** With no accounts, the token in the browser's storage is the only
+  way back; clearing it, or switching devices, means joining as a new player — and for the
+  Keeper, opening a new room.
 - **The Keeper role isn't transferable**, and there's no way to promote a second Keeper.
 - Client-side Quick Roll / Character Sheet screens don't route through a connected room — the
   Table tab is a separate, standalone screen with its own roll composer for now.
@@ -87,6 +93,6 @@ production). `COC7_CORS_ORIGIN` restricts which origin may connect — set in `f
   broadcasting over the real WebSocket connection, and — deliberately, to confirm the mounted
   volume rather than just in-memory state — a *second* process restart (a `flyctl deploy`
   redeploy) followed by a third player joining the *same* room code. That correctly failed
-  with "Room not found" (rooms are in-memory, as documented above), which is expected; a fresh
+  with "Room not found", as expected then (rooms were in memory only at the time); a fresh
   room's ledger entries were separately confirmed to reach a newly-joined player within the
   same running instance, proving the SQLite-on-volume path works for what it's actually for.

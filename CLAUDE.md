@@ -226,6 +226,14 @@ client-supplied identity):
   person, with the room on screen and a "reconnecting" note meanwhile. The player id alone is
   never enough (ids are public to the room). The Keeper's replay includes players' secret
   rolls.
+- **My rooms, and rooms that last.** The Table tab lists the rooms this device holds a seat in
+  (`table/MyRooms.tsx`, localStorage `coc7-table-rooms`, newest first, at most eight): who the
+  seat is, who is there now (`room:status`, which answers only to the seat's token), one tap to
+  return as the same person, Keeper included. Leaving a room keeps the seat; × removes it. There
+  is deliberately no public list of rooms. The server writes rooms to SQLite (seats with
+  *hashed* tokens, scenario, music, bundled handouts) and brings one back when first asked for,
+  so a room outlives the idle server stopping and a redeploy. Uploaded handout images are still
+  never written to disk, and music comes back stopped. Rooms idle for 90 days are dropped.
 - **Players join as an investigator — no guests.** Only one *connected* player may hold a given
   investigator, enforced on the server (`characterKey`); the join form greys out taken ones. A
   dropped holder frees the seat. The Keeper plays no investigator. Ready-made investigators are
@@ -254,19 +262,20 @@ client-supplied identity):
   state remembered; music keeps playing while folded), and the newest rolls sit directly under
   the dice.
 
-**Deferred**: rooms don't survive a server restart (in-memory only; only the ledger persists —
-clients that were in one are told the room is gone and land on the join form), the Keeper role
-isn't transferable, and HP/MP/Luck still aren't tied to rolls (see Phase 3).
+**Deferred**: a seat can't be moved to another device or recovered after browser data is cleared
+(no accounts) — for a Keeper that means opening a new room; the Keeper role isn't transferable;
+and HP/MP/Luck still aren't tied to rolls (see Phase 3).
 
 **Deploy order matters when the protocol changes**: deploy the server first (`fly deploy -a
 coc7-server --yes` from the repo root), then push `master` for the web app — a new client talking
-to an old server breaks. Deploying the server restarts it and drops any open rooms.
+to an old server breaks. Deploying the server restarts it; open rooms come back and clients
+reconnect by themselves, minus any uploaded handouts on display and with the music stopped.
 
 Stack used: Node + Fastify, SQLite via `node:sqlite` (no native deps), deployed on Fly.io.
 
 ### Deployment
 
-Server first deployed 2026-08-28, most recently redeployed 2026-10-31: Fly.io app `coc7-server`, `iad` region, 1GB volume mounted at
+Server first deployed 2026-08-28, most recently redeployed 2026-12-05: Fly.io app `coc7-server`, `iad` region, 1GB volume mounted at
 `/data`, `auto_stop_machines` on (stops when idle, so it isn't running — or billing — between
 sessions; expect a few seconds' cold start on the first connection after a quiet spell). Config
 is [`/fly.toml`](fly.toml) at the repo root (build context has to be the repo root so npm
@@ -276,8 +285,7 @@ workspaces can see `packages/engine`/`packages/protocol`, not `packages/server` 
 got a real CORS rejection, not a silent pass). Verified against the live instance: room
 create/join, a public roll broadcasting over an actual WebSocket connection, and that the
 ledger persists across a redeploy (a fresh player joining the same running room correctly saw
-prior rolls) while the in-memory room registry does not (joining after a full redeploy
-correctly fails with "Room not found," matching the documented limitation above — not a bug).
+prior rolls). At that time rooms themselves didn't survive a redeploy; see "My rooms" above.
 
 ---
 
@@ -286,6 +294,11 @@ correctly fails with "Room not found," matching the documented limitation above 
 Keyboard shortcuts, PWA manifest for offline use, sound toggle, session export to Markdown for
 the Keeper's notes, accessibility pass (results announced to screen readers, never conveyed by
 colour alone).
+
+✅ **Quick rules for new players**: a "Rules" button in the header opens them in a side panel over
+any screen (a sixth tab would crowd the bottom bar, and at the Table a tab switch loses your
+place). Text is in `src/rules.ts`, EN and an adapted UK version, written for this app and matching
+the engine's house rules; the success-level table uses the same colours as the result bands.
 
 ---
 

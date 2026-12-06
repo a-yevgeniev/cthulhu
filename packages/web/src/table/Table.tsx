@@ -1,18 +1,19 @@
-import { useEffect, useState } from 'react';
-import { derivedStats, maxSanity, type Difficulty, type SanityRollResult } from 'coc7-engine';
+import { useEffect, useRef, useState } from 'react';
+import { derivedStats, isValidNotation, maxSanity, type Difficulty, type SanityRollResult } from 'coc7-engine';
 import type { LedgerEntry } from 'coc7-protocol';
 import { useTable, type RoomLookup } from './TableContext';
 import { useLocale } from '../i18n/LocaleContext';
 import { useCharacters } from '../CharacterContext';
-import { PREGEN_TEMPLATES, weaponDamageNotation, type CharacterWeapon } from '../character';
+import { PREGEN_TEMPLATES, weaponDamageNotation, type CharacterWeapon, type Investigator } from '../character';
 import { rollDisplay } from '../successLevel';
 import Die from '../Die';
 import DiceGroups from '../DiceGroups';
 import CompassRose from '../CompassRose';
 import EldritchMark from '../EldritchMark';
 import MusicPanel from './MusicPanel';
+import MyRooms from './MyRooms';
 import NpcPanel from './NpcPanel';
-import RollPicker from './RollPicker';
+import RollPicker, { CHAR_KEYS, type PickerRequest } from './RollPicker';
 import ResourceTracker from '../ResourceTracker';
 import Section from './Section';
 import { HandoutCue, HandoutDisplay, HandoutLibrary } from './HandoutPanels';
@@ -27,16 +28,27 @@ import {
 } from './session';
 import { BRASS_BTN, FIELD, GHOST_BTN, LABEL } from './styles';
 
+/** Enter in a text field does what the form's main button does. */
+function onEnter(action: () => void) {
+  return (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      action();
+    }
+  };
+}
+
 function ConnectForm() {
   const { t } = useLocale();
   const { status, error, resumeFailed, createRoom, joinRoom, lookUpRoom, clearError, selectCharacter, selectedCharacterId } =
     useTable();
   const { characters, createPregenCharacter } = useCharacters();
-  // Arriving from an invite link means the player wants to join that room, not make a new one.
-  const [inviteCode] = useState(inviteCodeFromUrl);
-  const [mode, setMode] = useState<'create' | 'join'>(inviteCode ? 'join' : 'create');
+  // Arriving from an invite link means the player wants to join that room, not make a new one; so
+  // does having just been refused a lost seat in a room that is still there.
+  const [startCode] = useState(() => (resumeFailed?.reason === 'seatLost' ? resumeFailed.roomCode : inviteCodeFromUrl()));
+  const [mode, setMode] = useState<'create' | 'join'>(startCode ? 'join' : 'create');
   const [name, setName] = useState(rememberedName);
-  const [roomCode, setRoomCode] = useState(inviteCode ?? '');
+  const [roomCode, setRoomCode] = useState(startCode ?? '');
   // The Haunting is the default scenario; '' is a free table. Remembered between visits.
   const [scenario, setScenario] = useState<ScenarioId | ''>(() => {
     const stored = rememberedScenario();
@@ -45,6 +57,7 @@ function ConnectForm() {
   });
 
   const connecting = status === 'connecting';
+  const formTop = useRef<HTMLDivElement>(null);
 
   // What the typed code leads to: the room's scenario decides which ready-made investigators are
   // offered, and the ones its table already has are greyed out before anyone taps them (the server
@@ -123,10 +136,36 @@ function ConnectForm() {
     }
   }
 
+  // Why the button is greyed out, when the form itself doesn't already say.
+  const disabledHint =
+    connecting || canSubmit
+      ? null
+      : mode === 'create'
+        ? t.table.hintName
+        : room?.status === 'found' && selectedKey === null
+          ? t.table.hintInvestigator
+          : null;
+
   return (
     <div className="mx-auto flex max-w-md flex-col gap-6 px-4 py-6">
       <CompassRose size={120} className="mx-auto text-brass opacity-25" />
-      <div className="flex gap-2">
+      {resumeFailed && (
+        <p role="status" className="border border-oxblood/70 px-4 py-2 text-sm text-paper">
+          {resumeFailed.reason === 'gone'
+            ? t.table.resumeGone(resumeFailed.roomCode)
+            : t.table.resumeSeatLost(resumeFailed.roomCode)}
+        </p>
+      )}
+      <MyRooms
+        onJoinAgain={(code) => {
+          clearError();
+          setMode('join');
+          setRoomCode(code);
+          // A long list pushes the form it just filled in off a phone screen.
+          formTop.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+      />
+      <div ref={formTop} className="flex scroll-mt-20 gap-2">
         <button
           type="button"
           onClick={() => setMode('create')}
@@ -159,6 +198,7 @@ function ConnectForm() {
               clearError();
             }}
             placeholder={t.table.roomCodePlaceholder}
+            onKeyDown={onEnter(submit)}
             className={`${FIELD} px-4 py-3 font-display text-2xl uppercase tracking-widest`}
           />
           {roomNote ? (
@@ -224,6 +264,7 @@ function ConnectForm() {
               clearError();
             }}
             placeholder={t.table.namePlaceholder}
+            onKeyDown={onEnter(submit)}
             className={`${FIELD} px-4 py-3 text-lg`}
           />
         </label>
@@ -251,7 +292,6 @@ function ConnectForm() {
         </div>
       )}
 
-      {resumeFailed && !error && <p className="text-sm text-paper-dim">{t.table.resumeFailed}</p>}
       {error && <p className="text-sm text-oxblood">{error}</p>}
 
       <button
@@ -262,6 +302,7 @@ function ConnectForm() {
       >
         {connecting ? t.table.connecting : mode === 'create' ? t.table.create : t.table.join}
       </button>
+      {disabledHint && <p className="-mt-3 text-center text-xs text-paper-dim">{disabledHint}</p>}
     </div>
   );
 }
@@ -321,11 +362,12 @@ function EntryRow({ entry, t }: { entry: LedgerEntry; t: ReturnType<typeof useLo
 }
 
 /** The player's own investigator's health, magic, Luck and Sanity, right on the room screen where
- * they're needed mid-scene. The same counters, limits and stored numbers as the Characters sheet
- * (a Sanity check from the roll picker lands here too). Not shown to the Keeper. */
+ * they're needed mid-scene. The same counters, limits and stored numbers as the Characters sheet.
+ * Luck and Sanity can be rolled from here too: a d100 against the number as it stands now (the
+ * Sanity *loss* check lives on the Characters sheet). Not shown to the Keeper. */
 function Vitals() {
   const { t } = useLocale();
-  const { selectedCharacterId, isKeeper } = useTable();
+  const { selectedCharacterId, isKeeper, rollSkill } = useTable();
   const { characters, updateCharacter } = useCharacters();
   const character = isKeeper ? undefined : characters.find((c) => c.id === selectedCharacterId);
   if (!character) return null;
@@ -354,18 +396,28 @@ function Vitals() {
         label={t.sheet.luck}
         current={character.currentLuck}
         onChange={(next) => updateCharacter(id, (c) => ({ ...c, currentLuck: clamp(next, Infinity) }))}
+        onRoll={() => rollSkill({ skill: character.currentLuck, label: t.sheet.luck })}
+        rollLabel={t.sheet.roll}
       />
       <ResourceTracker
         label={t.sheet.san}
         current={character.currentSan}
         max={maxSan}
         onChange={(next) => updateCharacter(id, (c) => ({ ...c, currentSan: clamp(next, maxSan) }))}
+        onRoll={() => rollSkill({ skill: character.currentSan, label: t.sheet.san })}
+        rollLabel={t.sheet.roll}
       />
     </div>
   );
 }
 
-function RollComposer() {
+function RollComposer({
+  picker,
+  onPicker,
+}: {
+  picker: PickerRequest | null;
+  onPicker: (request: PickerRequest | null) => void;
+}) {
   const { t } = useLocale();
   const { rollSkill, rollNotation, selectedCharacterId, isKeeper } = useTable();
   const { characters } = useCharacters();
@@ -378,28 +430,35 @@ function RollComposer() {
   const [notation, setNotation] = useState('');
   const [secret, setSecret] = useState(false);
 
+  const notationOk = notation.trim() !== '' && isValidNotation(notation.trim());
+  // Secret covers the roll it was ticked for and no more: left on, it would quietly hide every
+  // roll after it from the table.
+  const spendSecret = () => setSecret(false);
+
   function submit() {
     if (tab === 'skill') {
       rollSkill({ skill: skillValue, label: label.trim() || undefined, difficulty, secret });
+      spendSecret();
     } else {
-      if (!notation.trim()) return;
+      if (!notationOk) return;
       rollNotation({ notation: notation.trim(), label: label.trim() || undefined, secret });
       setNotation('');
+      spendSecret();
     }
   }
 
-  const [pickerOpen, setPickerOpen] = useState(false);
-
   function rollCharacterValue(label: string, value: number) {
     rollSkill({ skill: value, label, difficulty, secret });
-    // Close so the result, which lands just below the dice, is what's on screen.
-    setPickerOpen(false);
+    spendSecret();
+    // Close so the result (which also pops up at the foot of the screen) is what's on show.
+    onPicker(null);
   }
 
   function rollWeaponAttack(weapon: CharacterWeapon) {
     if (!character) return;
     const skill = character.skills.find((s) => s.name === weapon.skill);
     rollSkill({ skill: skill?.value ?? 0, label: `${weapon.name} (${t.sheet.attack})`, secret });
+    spendSecret();
   }
 
   function rollWeaponDamage(weapon: CharacterWeapon) {
@@ -411,6 +470,7 @@ function RollComposer() {
         label: `${weapon.name} (${t.sheet.damage})`,
         secret,
       });
+      spendSecret();
     } catch {
       // invalid damage notation on this weapon; editable on the character sheet
     }
@@ -427,7 +487,7 @@ function RollComposer() {
           </span>
           <button
             type="button"
-            onClick={() => setPickerOpen(true)}
+            onClick={() => onPicker({ tab: 'characteristics', query: '' })}
             aria-haspopup="dialog"
             className={`${FIELD} flex min-h-11 items-center justify-between gap-3 px-3 py-2 text-left text-sm`}
           >
@@ -436,15 +496,16 @@ function RollComposer() {
               ›
             </span>
           </button>
-          {pickerOpen && (
+          {picker && (
             <RollPicker
+              initial={picker}
               character={character}
               difficulty={difficulty}
               onDifficulty={setDifficulty}
               secret={secret}
               onSecret={setSecret}
               onRollValue={rollCharacterValue}
-              onClose={() => setPickerOpen(false)}
+              onClose={() => onPicker(null)}
             />
           )}
           {character.weapons.length > 0 && (
@@ -455,14 +516,14 @@ function RollComposer() {
                   <button
                     type="button"
                     onClick={() => rollWeaponAttack(w)}
-                    className={`px-2 py-1 text-[11px] uppercase tracking-wider ${GHOST_BTN}`}
+                    className={`min-h-11 px-3 py-1 text-[11px] uppercase tracking-wider ${GHOST_BTN}`}
                   >
                     {t.sheet.attack}
                   </button>
                   <button
                     type="button"
                     onClick={() => rollWeaponDamage(w)}
-                    className={`px-2 py-1 text-[11px] uppercase tracking-wider ${GHOST_BTN}`}
+                    className={`min-h-11 px-3 py-1 text-[11px] uppercase tracking-wider ${GHOST_BTN}`}
                   >
                     {t.sheet.damage}
                   </button>
@@ -477,7 +538,7 @@ function RollComposer() {
         <button
           type="button"
           onClick={() => setTab('skill')}
-          className={`flex-1 border py-1.5 text-[11px] uppercase tracking-wider transition-colors ${
+          className={`min-h-11 flex-1 border py-1.5 text-[11px] uppercase tracking-wider transition-colors ${
             tab === 'skill' ? 'border-brass text-brass' : 'border-ink-line text-paper-dim'
           }`}
         >
@@ -486,7 +547,7 @@ function RollComposer() {
         <button
           type="button"
           onClick={() => setTab('notation')}
-          className={`flex-1 border py-1.5 text-[11px] uppercase tracking-wider transition-colors ${
+          className={`min-h-11 flex-1 border py-1.5 text-[11px] uppercase tracking-wider transition-colors ${
             tab === 'notation' ? 'border-brass text-brass' : 'border-ink-line text-paper-dim'
           }`}
         >
@@ -500,24 +561,31 @@ function RollComposer() {
             type="text"
             value={label}
             onChange={(e) => setLabel(e.target.value)}
+            onKeyDown={onEnter(submit)}
             placeholder={t.table.composerSkillPlaceholder}
-            className={`${FIELD} flex-1 px-3 py-2 text-sm`}
+            className={`${FIELD} min-h-11 flex-1 px-3 py-2 text-sm`}
           />
           <input
             type="number"
             value={skillValue}
             onChange={(e) => setSkillValue(Number(e.target.value))}
-            className={`${FIELD} w-16 px-2 py-2 text-center text-sm`}
+            onKeyDown={onEnter(submit)}
+            className={`${FIELD} min-h-11 w-16 px-2 py-2 text-center text-sm`}
           />
         </div>
       ) : (
-        <input
-          type="text"
-          value={notation}
-          onChange={(e) => setNotation(e.target.value)}
-          placeholder={t.table.composerNotationPlaceholder}
-          className={`${FIELD} px-3 py-2 text-sm`}
-        />
+        <div className="flex flex-col gap-1">
+          <input
+            type="text"
+            value={notation}
+            onChange={(e) => setNotation(e.target.value)}
+            onKeyDown={onEnter(submit)}
+            placeholder={t.table.composerNotationPlaceholder}
+            aria-invalid={notation.trim() !== '' && !notationOk}
+            className={`${FIELD} min-h-11 px-3 py-2 text-sm`}
+          />
+          {notation.trim() !== '' && !notationOk && <p className="text-xs text-oxblood">{t.table.notationInvalid}</p>}
+        </div>
       )}
 
       {tab === 'skill' && (
@@ -527,7 +595,7 @@ function RollComposer() {
               key={d}
               type="button"
               onClick={() => setDifficulty(d)}
-              className={`flex-1 border py-1.5 text-[11px] uppercase tracking-wider transition-colors ${
+              className={`min-h-11 flex-1 border py-1.5 text-[11px] uppercase tracking-wider transition-colors ${
                 difficulty === d ? 'border-brass text-brass' : 'border-ink-line text-paper-dim'
               }`}
             >
@@ -538,16 +606,22 @@ function RollComposer() {
       )}
 
       <div className="flex items-center justify-between pt-1">
-        <label className="flex items-center gap-2 text-[11px] uppercase tracking-wider text-paper-dim">
+        <label className="flex min-h-11 items-center gap-2 text-[11px] uppercase tracking-wider text-paper-dim">
           <input
             type="checkbox"
             checked={secret}
             onChange={(e) => setSecret(e.target.checked)}
-            className="h-4 w-4 accent-brass"
+            className="h-5 w-5 accent-brass"
           />
           {t.table.secret}
+          {secret && <span className="normal-case tracking-normal text-brass">· {t.table.secretOnce}</span>}
         </label>
-        <button type="button" onClick={submit} className={`${BRASS_BTN} px-6 py-2 text-xs font-semibold uppercase tracking-widest`}>
+        <button
+          type="button"
+          onClick={submit}
+          disabled={tab === 'notation' && !notationOk}
+          className={`${BRASS_BTN} min-h-11 px-6 py-2 text-xs font-semibold uppercase tracking-widest`}
+        >
           {t.table.send}
         </button>
       </div>
@@ -560,13 +634,28 @@ function KeeperRequestPanel() {
   const { players, playerId, requestRoll } = useTable();
   const [targetId, setTargetId] = useState('');
   const [skillLabel, setSkillLabel] = useState('');
+  const [difficulty, setDifficulty] = useState<Difficulty>('regular');
+  const [sent, setSent] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!sent) return;
+    const timer = window.setTimeout(() => setSent(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [sent]);
 
   const others = players.filter((p) => p.id !== playerId);
   if (others.length === 0) return null;
 
+  const target = others.find((p) => p.id === targetId);
+  const canSend = !!target?.connected && skillLabel.trim() !== '';
+
   function submit() {
-    if (!targetId || !skillLabel.trim()) return;
-    requestRoll({ targetPlayerId: targetId, skillLabel: skillLabel.trim() });
+    if (!target || !canSend) return;
+    const asked = skillLabel.trim();
+    requestRoll(
+      { targetPlayerId: target.id, skillLabel: asked, difficulty: difficulty === 'regular' ? undefined : difficulty },
+      () => setSent(t.table.requestSent(target.name, asked)),
+    );
     setSkillLabel('');
   }
 
@@ -576,12 +665,13 @@ function KeeperRequestPanel() {
         <select
           value={targetId}
           onChange={(e) => setTargetId(e.target.value)}
-          className={`${FIELD} min-w-0 max-w-[40%] px-2 py-2 text-sm`}
+          aria-label={t.table.requestRollTarget}
+          className={`${FIELD} min-h-11 min-w-0 max-w-[40%] px-2 py-2 text-sm`}
         >
           <option value="">{t.table.requestRollTarget}</option>
           {others.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
+            <option key={p.id} value={p.id} disabled={!p.connected}>
+              {p.connected ? p.name : `${p.name} — ${t.table.playerAway}`}
             </option>
           ))}
         </select>
@@ -589,13 +679,39 @@ function KeeperRequestPanel() {
           type="text"
           value={skillLabel}
           onChange={(e) => setSkillLabel(e.target.value)}
+          onKeyDown={onEnter(submit)}
           placeholder={t.table.requestRollSkillPlaceholder}
-          className={`${FIELD} min-w-0 flex-1 px-3 py-2 text-sm`}
+          className={`${FIELD} min-h-11 min-w-0 flex-1 px-3 py-2 text-sm`}
         />
-        <button type="button" onClick={submit} className={`shrink-0 px-3 text-xs uppercase tracking-wider ${GHOST_BTN}`}>
+        <button
+          type="button"
+          onClick={submit}
+          disabled={!canSend}
+          className={`min-h-11 shrink-0 px-3 text-xs uppercase tracking-wider disabled:cursor-default disabled:opacity-50 ${GHOST_BTN}`}
+        >
           {t.table.requestRollSend}
         </button>
       </div>
+      <div className="flex gap-2">
+        {(['regular', 'hard', 'extreme'] as Difficulty[]).map((d) => (
+          <button
+            key={d}
+            type="button"
+            aria-pressed={difficulty === d}
+            onClick={() => setDifficulty(d)}
+            className={`min-h-11 flex-1 border py-1.5 text-[11px] uppercase tracking-wider transition-colors ${
+              difficulty === d ? 'border-brass text-brass' : 'border-ink-line text-paper-dim'
+            }`}
+          >
+            {t.difficulty[d]}
+          </button>
+        ))}
+      </div>
+      {sent && (
+        <p role="status" className="text-xs text-brass">
+          {sent}
+        </p>
+      )}
     </Section>
   );
 }
@@ -623,7 +739,7 @@ function RecentRolls() {
         <button
           type="button"
           onClick={() => setAll((v) => !v)}
-          className="self-center py-2 text-[11px] uppercase tracking-wider text-paper-dim transition-colors hover:text-brass"
+          className="min-h-11 self-center px-3 py-2 text-[11px] uppercase tracking-wider text-paper-dim transition-colors hover:text-brass"
         >
           {all ? t.table.rollsShowFewer : t.table.rollsShowAll(ledger.length)}
         </button>
@@ -661,19 +777,170 @@ function InviteButton({ roomCode }: { roomCode: string }) {
     <button
       type="button"
       onClick={invite}
-      className={`text-[11px] uppercase tracking-wider transition-colors ${copied ? 'text-brass' : 'text-paper-dim hover:text-brass'}`}
+      className={`inline-flex min-h-11 items-center text-[11px] uppercase tracking-wider transition-colors ${copied ? 'text-brass' : 'text-paper-dim hover:text-brass'}`}
     >
       {copied ? t.table.inviteCopied : t.table.inviteLink}
     </button>
   );
 }
 
-function RoomView() {
+/** Keeps the device's chosen investigator in step with the seat: returning to a room where this
+ * player is someone else must bring up that investigator's sheet, not the last one picked. */
+function useSeatInvestigator(characterKey: string | undefined) {
+  const { selectedCharacterId, selectCharacter } = useTable();
+  const { characters } = useCharacters();
+  useEffect(() => {
+    if (!characterKey) return;
+    const fits = characters.filter((c) => (c.pregenKey ?? c.id) === characterKey);
+    if (fits.length > 0 && !fits.some((c) => c.id === selectedCharacterId)) selectCharacter(fits[0].id);
+  }, [characterKey, characters, selectedCharacterId, selectCharacter]);
+}
+
+/** What the Keeper asked for, as a roll the player can make in one tap. The request is free text, so
+ * it is matched against the investigator's skills, characteristics, Luck and Sanity by name; when
+ * nothing matches, the roll picker opens on the skills with the words already searched. */
+function findRollable(character: Investigator, label: string, t: ReturnType<typeof useLocale>['t']) {
+  const needle = label.trim().toLowerCase();
+  if (!needle) return null;
+  const all = [
+    ...character.skills.map((s) => ({ label: s.name, value: s.value })),
+    ...CHAR_KEYS.map((k) => ({ label: t.characteristicNames[k], value: character.characteristics[k] })),
+    { label: t.sheet.luck, value: character.currentLuck },
+    { label: t.sheet.san, value: character.currentSan },
+  ];
+  const exact = all.find((x) => x.label.toLowerCase() === needle);
+  if (exact) return exact;
+  const partial = all.filter((x) => x.label.toLowerCase().includes(needle));
+  return partial.length === 1 ? partial[0] : null;
+}
+
+function PromptBanner({ onChooseSkill }: { onChooseSkill: (query: string) => void }) {
   const { t } = useLocale();
-  const { roomCode, scenario, isKeeper, players, reconnecting, leaveRoom, prompt, dismissPrompt } = useTable();
+  const { prompt, dismissPrompt, rollSkill, selectedCharacterId, isKeeper } = useTable();
+  const { characters } = useCharacters();
+  if (!prompt) return null;
+
+  const character = isKeeper ? undefined : characters.find((c) => c.id === selectedCharacterId);
+  const match = character ? findRollable(character, prompt.skillLabel, t) : null;
+  const modifier = prompt.modifierDice ?? 0;
+  const detail = [
+    prompt.difficulty && prompt.difficulty !== 'regular' ? t.difficulty[prompt.difficulty] : null,
+    modifier > 0 ? t.table.promptBonus(modifier) : modifier < 0 ? t.table.promptPenalty(-modifier) : null,
+    match ? `${match.label} ${match.value}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  function roll() {
+    if (!match || !prompt) return;
+    rollSkill({ skill: match.value, label: match.label, difficulty: prompt.difficulty, modifierDice: prompt.modifierDice });
+    dismissPrompt();
+  }
 
   return (
-    <div className="mx-auto flex max-w-md flex-col gap-6 px-4 py-6">
+    <div role="status" className="flex flex-col gap-3 border border-brass px-4 py-3">
+      <div>
+        <p className="text-sm text-brass">{t.table.promptFrom(prompt.fromKeeperName, prompt.skillLabel)}</p>
+        {detail && <p className="mt-0.5 text-xs text-paper-dim">{detail}</p>}
+      </div>
+      <div className="flex gap-2">
+        {character && (
+          <button
+            type="button"
+            onClick={match ? roll : () => onChooseSkill(prompt.skillLabel)}
+            className={`${BRASS_BTN} min-h-11 flex-1 px-3 text-xs font-semibold uppercase tracking-widest`}
+          >
+            {match ? t.sheet.roll : t.table.promptChoose}
+          </button>
+        )}
+        <button type="button" onClick={dismissPrompt} className={`min-h-11 px-4 text-[11px] uppercase tracking-wider ${GHOST_BTN}`}>
+          {t.table.dismiss}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** What just happened, wherever the player happens to be scrolled: the result of their own roll
+ * (the log it lands in is a screen or two below the counters and the buttons), and any refusal
+ * from the server, which would otherwise go unseen. Both fade after a few seconds. */
+function RollFeedback() {
+  const { t } = useLocale();
+  const { ledger, playerId, error, clearError, prompt, dismissPrompt } = useTable();
+  const seen = useRef<string | null>(ledger.at(-1)?.id ?? null);
+  const [latest, setLatest] = useState<LedgerEntry | null>(null);
+
+  useEffect(() => {
+    const last = ledger.at(-1);
+    if (!last || last.id === seen.current) return;
+    const before = seen.current;
+    seen.current = last.id;
+    const at = before === null ? -1 : ledger.findIndex((e) => e.id === before);
+    // A ledger that no longer holds what was last seen was replaced wholesale (a rejoin): none of it is new.
+    if (before !== null && at < 0) return;
+    const mine = ledger
+      .slice(at + 1)
+      .reverse()
+      .find((e) => e.playerId === playerId);
+    if (!mine) return;
+    setLatest(mine);
+    // Making the roll the Keeper asked for, by any route, answers the request.
+    if (prompt && prompt.skillLabel.trim().toLowerCase() === mine.label.trim().toLowerCase()) dismissPrompt();
+  }, [ledger, playerId, prompt, dismissPrompt]);
+
+  useEffect(() => {
+    if (!latest) return;
+    const timer = window.setTimeout(() => setLatest(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [latest]);
+
+  useEffect(() => {
+    if (!error) return;
+    const timer = window.setTimeout(clearError, 8000);
+    return () => window.clearTimeout(timer);
+  }, [error, clearError]);
+
+  if (!latest && !error) return null;
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 flex flex-col items-center gap-2 px-4">
+      {error && (
+        <div
+          role="alert"
+          className="pointer-events-auto flex w-full max-w-md items-center justify-between gap-3 border border-oxblood bg-ink-raised px-4 py-2 text-sm text-paper shadow-lg"
+        >
+          <span>{error}</span>
+          <button type="button" onClick={clearError} className="min-h-11 shrink-0 px-2 text-[11px] uppercase tracking-wider text-paper-dim hover:text-paper">
+            {t.table.dismiss}
+          </button>
+        </div>
+      )}
+      {latest && (
+        // The log below announces every roll to screen readers already; this is for eyes.
+        <button
+          key={latest.id}
+          type="button"
+          aria-hidden="true"
+          tabIndex={-1}
+          onClick={() => setLatest(null)}
+          className="pointer-events-auto w-full max-w-md border border-brass bg-ink-raised px-4 text-left shadow-lg"
+        >
+          <EntryRow entry={latest} t={t} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function RoomView() {
+  const { t } = useLocale();
+  const { roomCode, scenario, isKeeper, playerId, players, reconnecting, leaveRoom } = useTable();
+  useSeatInvestigator(players.find((p) => p.id === playerId)?.characterKey);
+  // The roll picker opens from the roll form, and from a request for a skill the sheet doesn't list.
+  const [picker, setPicker] = useState<PickerRequest | null>(null);
+
+  return (
+    // The Keeper's tools get a column of their own once the screen is wide enough for two.
+    <div className={`mx-auto flex max-w-md flex-col gap-6 px-4 py-6 ${isKeeper ? 'lg:max-w-5xl' : ''}`}>
       {reconnecting && (
         <p role="status" className="border border-oxblood/70 px-4 py-2 text-center text-xs uppercase tracking-wider text-oxblood">
           {t.table.reconnecting}
@@ -687,9 +954,13 @@ function RoomView() {
             <div className="mt-1 text-[11px] uppercase tracking-widest text-brass">{t.scenarios[scenario]}</div>
           )}
         </div>
-        <div className="flex flex-col items-end gap-2">
+        <div className="flex flex-col items-end">
           {roomCode && <InviteButton roomCode={roomCode} />}
-          <button type="button" onClick={leaveRoom} className="text-[11px] uppercase tracking-wider text-oxblood/80 transition-colors hover:text-oxblood">
+          <button
+            type="button"
+            onClick={leaveRoom}
+            className="inline-flex min-h-11 items-center text-[11px] uppercase tracking-wider text-oxblood/80 transition-colors hover:text-oxblood"
+          >
             {t.table.leaveRoom}
           </button>
         </div>
@@ -700,39 +971,42 @@ function RoomView() {
 
       <HandoutCue />
 
-      {prompt && (
-        <div className="flex items-center justify-between border border-brass px-4 py-3">
-          <span className="text-sm text-brass">{t.table.promptFrom(prompt.fromKeeperName, prompt.skillLabel)}</span>
-          <button type="button" onClick={dismissPrompt} className="text-[11px] uppercase tracking-wider text-paper-dim hover:text-paper">
-            {t.table.dismiss}
-          </button>
-        </div>
-      )}
+      <PromptBanner onChooseSkill={(query) => setPicker({ tab: 'skills', query })} />
 
-      <div>
-        <h2 className={`mb-2 ${LABEL}`}>{t.table.players}</h2>
-        <div className="flex flex-wrap gap-2">
-          {players.map((p) => (
-            <span
-              key={p.id}
-              className={`border px-3 py-1 text-xs ${p.connected ? 'border-ink-line text-paper' : 'border-ink-line text-paper-dim opacity-50'}`}
-            >
-              {p.name}
-              {p.isKeeper && <span className="ml-1.5 text-[10px] uppercase text-brass">{t.table.keeperBadge}</span>}
-            </span>
-          ))}
+      <div className={isKeeper ? 'flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start' : 'flex flex-col gap-6'}>
+        <div className="flex flex-col gap-6">
+          <div>
+            <h2 className={`mb-2 ${LABEL}`}>{t.table.players}</h2>
+            <div className="flex flex-wrap gap-2">
+              {players.map((p) => (
+                <span
+                  key={p.id}
+                  className={`border px-3 py-1 text-xs ${p.connected ? 'border-ink-line text-paper' : 'border-ink-line text-paper-dim opacity-50'}`}
+                >
+                  {p.name}
+                  {p.isKeeper && <span className="ml-1.5 text-[10px] uppercase text-brass">{t.table.keeperBadge}</span>}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <Vitals />
+          <RollComposer picker={picker} onPicker={setPicker} />
+          <RecentRolls />
         </div>
+
+        {isKeeper && (
+          <div className="flex flex-col gap-6">
+            <KeeperRequestPanel />
+            <NpcPanel />
+            <HandoutLibrary />
+            <MusicPanel />
+          </div>
+        )}
       </div>
 
-      <Vitals />
-      <RollComposer />
-      <RecentRolls />
-      {isKeeper && <KeeperRequestPanel />}
-      {isKeeper && <NpcPanel />}
-      {isKeeper && <HandoutLibrary />}
-      {isKeeper && <MusicPanel />}
-
       <HandoutDisplay />
+      <RollFeedback />
     </div>
   );
 }
@@ -747,8 +1021,8 @@ function ResumeScreen({ roomCode }: { roomCode: string }) {
       <p role="status" className="text-sm text-paper-dim">
         {t.table.resuming(roomCode)}
       </p>
-      <button type="button" onClick={leaveRoom} className="text-[11px] uppercase tracking-wider text-oxblood/80 transition-colors hover:text-oxblood">
-        {t.table.leaveRoom}
+      <button type="button" onClick={leaveRoom} className="min-h-11 px-4 text-[11px] uppercase tracking-wider text-oxblood/80 transition-colors hover:text-oxblood">
+        {t.table.resumeCancel}
       </button>
     </div>
   );

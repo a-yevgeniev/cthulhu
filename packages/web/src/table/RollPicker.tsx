@@ -7,8 +7,14 @@ import { FIELD, GHOST_BTN } from './styles';
 
 type PickerTab = 'characteristics' | 'skills';
 
+/** Open the picker on a given tab, with the skill search already filled in. */
+export interface PickerRequest {
+  tab: PickerTab;
+  query: string;
+}
+
 // Same order as the Characteristics list on the Characters sheet.
-const CHAR_KEYS: (keyof Characteristics)[] = ['STR', 'CON', 'DEX', 'INT', 'SIZ', 'POW', 'APP', 'EDU'];
+export const CHAR_KEYS: (keyof Characteristics)[] = ['STR', 'CON', 'DEX', 'INT', 'SIZ', 'POW', 'APP', 'EDU'];
 
 /** A row like the ones on the Characters sheet: a name, a value, and a Roll button. The whole row
  * is the tap target. */
@@ -45,6 +51,7 @@ export default function RollPicker({
   onSecret,
   onRollValue,
   onClose,
+  initial,
 }: {
   character: Investigator;
   difficulty: Difficulty;
@@ -54,10 +61,11 @@ export default function RollPicker({
   /** Roll `value` as a skill roll labelled `label`. */
   onRollValue: (label: string, value: number) => void;
   onClose: () => void;
+  initial?: PickerRequest;
 }) {
   const { t } = useLocale();
-  const [tab, setTab] = useState<PickerTab>('characteristics');
-  const [query, setQuery] = useState('');
+  const [tab, setTab] = useState<PickerTab>(initial?.tab ?? 'characteristics');
+  const [query, setQuery] = useState(initial?.query ?? '');
 
   const needle = query.trim().toLowerCase();
   const skills = needle ? character.skills.filter((s) => s.name.toLowerCase().includes(needle)) : character.skills;
@@ -116,14 +124,15 @@ export default function RollPicker({
             </button>
           ))}
         </div>
-        <label className="flex items-center gap-2 text-[11px] uppercase tracking-wider text-paper-dim">
+        <label className="flex min-h-11 items-center gap-2 text-[11px] uppercase tracking-wider text-paper-dim">
           <input
             type="checkbox"
             checked={secret}
             onChange={(e) => onSecret(e.target.checked)}
-            className="h-4 w-4 accent-brass"
+            className="h-5 w-5 accent-brass"
           />
           {t.table.secret}
+          {secret && <span className="normal-case tracking-normal text-brass">· {t.table.secretOnce}</span>}
         </label>
       </div>
 

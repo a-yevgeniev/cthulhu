@@ -1,6 +1,15 @@
-import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { HandoutState, MusicState, Player } from 'coc7-protocol';
-import { createRoom, roomExists } from './db.js';
+import {
+  createRoom,
+  deleteSeat,
+  insertSeat,
+  loadRoomState,
+  purgeRoomsIdleSince,
+  roomExists,
+  saveRoomState,
+  seatsFor,
+} from './db.js';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I — easy to read aloud
 
@@ -11,18 +20,18 @@ function generateCode(length = 5): string {
   return code;
 }
 
-/** In-memory record of who is currently connected to a room — the DB holds durable history,
- * this holds live socket routing. Rebuilt from scratch on server restart (players reconnect
- * and re-join), which is fine: the ledger itself survives in SQLite regardless. */
+/** A room as the running server holds it: who is connected, and how the table stands. Everything
+ * here but the connections is also kept in SQLite, so a room outlives the server being stopped
+ * (which happens whenever it sits idle) and is brought back the first time someone asks for it. */
 interface LiveRoom {
   code: string;
   players: Map<string, Player>;
   /** playerId -> socket id, for targeted keeper->player prompts. */
   sockets: Map<string, string>;
-  /** playerId -> the secret handed to that player when they entered, which is what lets them
-   * `room:resume` after a reload. Ids are visible to the whole room; tokens never are. */
-  tokens: Map<string, string>;
-  /** What the Keeper has playing, replayed to anyone who joins. In-memory only, like the room. */
+  /** playerId -> hash of the secret handed to that player when they entered, which is what lets
+   * them `room:resume`. Ids are visible to the whole room; tokens never are. */
+  tokenHashes: Map<string, string>;
+  /** What the Keeper has playing, replayed to anyone who joins. */
   music: MusicState | null;
   /** Which prepared scenario the room was opened for, if any (e.g. "haunting"). */
   scenario: string | null;
@@ -31,6 +40,11 @@ interface LiveRoom {
 }
 
 const liveRooms = new Map<string, LiveRoom>();
+
+/** A room nobody has entered or left for this long is let go when the server next starts. Long
+ * enough for a campaign that skips a couple of months. */
+const ROOM_IDLE_LIMIT_MS = 90 * 24 * 60 * 60 * 1000;
+purgeRoomsIdleSince(Date.now() - ROOM_IDLE_LIMIT_MS);
 
 export function makeRoomCode(): string {
   let code = generateCode();
@@ -48,17 +62,47 @@ export function openRoom(code: string, scenario: string | null = null): LiveRoom
     code,
     players: new Map(),
     sockets: new Map(),
-    tokens: new Map(),
+    tokenHashes: new Map(),
     music: null,
     scenario,
     handout: { shown: [] },
   };
   liveRooms.set(code, room);
+  persistRoom(room);
   return room;
 }
 
 export function getRoom(code: string): LiveRoom | undefined {
-  return liveRooms.get(code);
+  return liveRooms.get(code) ?? restoreRoom(code);
+}
+
+/** Brings back a room the server has stopped since: seats and table as they were, nobody
+ * connected yet. Music comes back stopped, so a room reopened days later doesn't start playing by
+ * itself. Uploaded handouts were never written down, so only bundled ones are still up. */
+function restoreRoom(code: string): LiveRoom | undefined {
+  const stored = loadRoomState(code);
+  if (!stored) return undefined;
+  const seats = seatsFor(code);
+  const room: LiveRoom = {
+    code,
+    players: new Map(seats.map((s) => [s.player.id, s.player])),
+    sockets: new Map(),
+    tokenHashes: new Map(seats.map((s) => [s.player.id, s.tokenHash])),
+    music: stored.music && { ...stored.music, playing: false },
+    scenario: stored.scenario,
+    handout: { shown: stored.handoutIds.map((id) => ({ id, upload: null })) },
+  };
+  liveRooms.set(code, room);
+  return room;
+}
+
+/** Writes down how the room stands; also what marks it as recently used. */
+export function persistRoom(room: LiveRoom): void {
+  saveRoomState(room.code, {
+    scenario: room.scenario,
+    music: room.music,
+    handoutIds: room.handout.shown.filter((h) => h.upload === null).map((h) => h.id),
+  });
 }
 
 export function addPlayer(room: LiveRoom, player: Player, socketId: string): void {
@@ -66,18 +110,23 @@ export function addPlayer(room: LiveRoom, player: Player, socketId: string): voi
   room.sockets.set(player.id, socketId);
 }
 
-/** Gives a newly entered player their resume token. */
-export function issueToken(room: LiveRoom, playerId: string): string {
+const hashToken = (token: string) => createHash('sha256').update(token).digest('base64url');
+
+/** Gives a newly entered player their resume token, and with it a seat that lasts. */
+export function issueToken(room: LiveRoom, player: Player): string {
   const token = randomBytes(24).toString('base64url');
-  room.tokens.set(playerId, token);
+  const tokenHash = hashToken(token);
+  room.tokenHashes.set(player.id, tokenHash);
+  insertSeat(room.code, { player, tokenHash });
+  persistRoom(room);
   return token;
 }
 
 export function tokenMatches(room: LiveRoom, playerId: string, token: unknown): boolean {
-  const expected = room.tokens.get(playerId);
+  const expected = room.tokenHashes.get(playerId);
   if (!expected || typeof token !== 'string') return false;
   const a = Buffer.from(expected);
-  const b = Buffer.from(token);
+  const b = Buffer.from(hashToken(token));
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
@@ -109,7 +158,8 @@ export function takenCharacterKeys(room: LiveRoom): string[] {
 export function dropPlayer(room: LiveRoom, playerId: string): void {
   room.players.delete(playerId);
   room.sockets.delete(playerId);
-  room.tokens.delete(playerId);
+  room.tokenHashes.delete(playerId);
+  deleteSeat(playerId);
 }
 
 export function playersList(room: LiveRoom): Player[] {

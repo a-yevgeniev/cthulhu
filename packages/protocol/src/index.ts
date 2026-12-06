@@ -5,6 +5,7 @@ export const SOCKET_EVENTS = {
   createRoom: 'room:create',
   joinRoom: 'room:join',
   resumeRoom: 'room:resume',
+  roomStatus: 'room:status',
   takenCharacters: 'room:taken',
   playersChanged: 'room:players',
   rollSkill: 'roll:skill',
@@ -186,7 +187,40 @@ export interface ResumeRoomRequest {
   playerId: string;
   token: string;
 }
-export type ResumeRoomResponse = JoinRoomResponse;
+/** Why a resume was refused: the room itself no longer exists, or it does but this device's seat
+ * in it doesn't (someone else has since taken the investigator). */
+export type SeatLossReason = 'gone' | 'seatLost';
+export type ResumeRoomResponse =
+  | Extract<JoinRoomResponse, { ok: true }>
+  | { ok: false; error: string; reason?: SeatLossReason };
+
+// ---------------------------------------------------------------- room:status
+
+/** What has become of the seats a device remembers, asked before returning to any of them (a
+ * device's "my rooms" list). Each seat is presented with its secret token, so a room says nothing
+ * more here than it would to someone about to resume it, and asking changes nothing. */
+export interface RoomStatusRequest {
+  seats: ResumeRoomRequest[];
+}
+
+export type SeatStatus = { roomCode: string; playerId: string } & (
+  | {
+      state: 'open';
+      isKeeper: boolean;
+      /** The name this seat sits under. */
+      name: string;
+      scenario: string | null;
+      /** How many people are connected to the room right now, the Keeper included. */
+      playersHere: number;
+      keeperHere: boolean;
+    }
+  | { state: SeatLossReason }
+);
+
+export type RoomStatusResponse = { ok: true; seats: SeatStatus[] } | { ok: false; error: string };
+
+/** The most seats one status request may ask about. */
+export const MAX_STATUS_SEATS = 20;
 
 // ------------------------------------------------------------------- rolling
 

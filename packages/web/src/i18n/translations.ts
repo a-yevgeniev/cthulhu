@@ -10,6 +10,10 @@ export interface Translations {
     rollLog: string;
     table: string;
   };
+  rules: {
+    title: string;
+    open: string;
+  };
   difficulty: {
     regular: string;
     hard: string;
@@ -153,8 +157,33 @@ export interface Translations {
     send: string;
     empty: string;
     promptFrom: (keeperName: string, skillLabel: string) => string;
+    promptBonus: (count: number) => string;
+    promptPenalty: (count: number) => string;
+    promptChoose: string;
+    requestSent: (playerName: string, skillLabel: string) => string;
+    playerAway: string;
+    hintName: string;
+    hintInvestigator: string;
+    notationInvalid: string;
+    secretOnce: string;
+    handoutNoneShown: string;
     resuming: (roomCode: string) => string;
-    resumeFailed: string;
+    resumeGone: (roomCode: string) => string;
+    resumeSeatLost: (roomCode: string) => string;
+    resumeCancel: string;
+    myRooms: string;
+    roomReturn: string;
+    roomJoinAgain: string;
+    roomChecking: string;
+    roomUnreachable: string;
+    roomHere: (count: number, keeperHere: boolean) => string;
+    roomEnded: string;
+    roomSeatLost: string;
+    roomRemove: (roomCode: string) => string;
+    roomRemoveKeeper: string;
+    roomRemovePlayer: string;
+    roomRemoveYes: string;
+    roomRemoveNo: string;
     reconnecting: string;
     rollsShowAll: (count: number) => string;
     rollsShowFewer: string;
@@ -382,6 +411,10 @@ export const en: Translations = {
     characters: 'Characters',
     rollLog: 'Roll Log',
     table: 'Table',
+  },
+  rules: {
+    title: 'Quick Rules',
+    open: 'Rules',
   },
   difficulty: {
     regular: 'Regular',
@@ -661,8 +694,34 @@ export const en: Translations = {
     send: 'Roll',
     empty: 'No rolls yet.',
     promptFrom: (keeperName, skillLabel) => `${keeperName} asks for ${skillLabel}`,
+    promptBonus: (count) => `Bonus dice: ${count}`,
+    promptPenalty: (count) => `Penalty dice: ${count}`,
+    promptChoose: 'Choose skill',
+    requestSent: (playerName, skillLabel) => `Asked ${playerName} for ${skillLabel}.`,
+    playerAway: 'away',
+    hintName: 'Enter your name to create a room.',
+    hintInvestigator: 'Choose an investigator to join.',
+    notationInvalid: 'Not a dice formula. Try 1d6+2 or 2d10.',
+    secretOnce: 'next roll only',
+    handoutNoneShown: 'Nothing on display',
     resuming: (roomCode) => `Returning to room ${roomCode}…`,
-    resumeFailed: 'Your previous room has ended — the table server was restarted. Create a new room or join again.',
+    resumeGone: (roomCode) => `Room ${roomCode} has ended. Create a new room or join another.`,
+    resumeSeatLost: (roomCode) => `Your seat in room ${roomCode} has been taken. Join again below.`,
+    resumeCancel: 'Cancel',
+    myRooms: 'My rooms',
+    roomReturn: 'Return',
+    roomJoinAgain: 'Join again',
+    roomChecking: 'Checking…',
+    roomUnreachable: 'The table server isn’t answering yet…',
+    roomHere: (count, keeperHere) =>
+      count === 0 ? 'Nobody there right now' : `At the table now: ${count}${keeperHere ? ', Keeper included' : ', no Keeper'}`,
+    roomEnded: 'This room has ended',
+    roomSeatLost: 'Someone else has taken this investigator',
+    roomRemove: (roomCode) => `Remove room ${roomCode} from my rooms`,
+    roomRemoveKeeper: 'Remove this room? You will not be able to get back in as its Keeper.',
+    roomRemovePlayer: 'Remove this room? You will have to join it again as a new player.',
+    roomRemoveYes: 'Remove',
+    roomRemoveNo: 'Keep',
     reconnecting: 'Connection lost — reconnecting…',
     rollsShowAll: (count) => `Show all (${count})`,
     rollsShowFewer: 'Show fewer',
@@ -884,15 +943,19 @@ export const uk: Translations = {
     rollLog: 'Журнал кидків',
     table: 'Стіл',
   },
+  rules: {
+    title: 'Коротко про правила',
+    open: 'Правила',
+  },
   difficulty: {
     regular: 'Звичайна',
-    hard: 'Складна',
+    hard: 'Висока',
     extreme: 'Екстремальна',
   },
   successLevel: {
     critical: 'Критичний успіх',
     extreme: 'Екстремальний успіх',
-    hard: 'Складний успіх',
+    hard: 'Високий успіх',
     regular: 'Успіх',
     failure: 'Провал',
     fumble: 'Фумбл',
@@ -909,7 +972,7 @@ export const uk: Translations = {
     moreBonusFewerPenalty: 'Більше бонусних кубиків / менше штрафних',
     tensLabel: 'десятки',
     unitsLabel: 'одиниці',
-    thresholds: (r, h, e) => `Звичайна ${r} · Складна ${h} · Екстремальна ${e}`,
+    thresholds: (r, h, e) => `Звичайна ${r} · Висока ${h} · Екстремальна ${e}`,
     candidates: (list) => `варіанти: ${list}`,
     roll: 'Кинути',
   },
@@ -1161,8 +1224,34 @@ export const uk: Translations = {
     send: 'Кинути',
     empty: 'Ще немає кидків.',
     promptFrom: (keeperName, skillLabel) => `${keeperName} просить ${skillLabel}`,
+    promptBonus: (count) => `Бонусні кубики: ${count}`,
+    promptPenalty: (count) => `Штрафні кубики: ${count}`,
+    promptChoose: 'Обрати навичку',
+    requestSent: (playerName, skillLabel) => `${playerName}: запит на «${skillLabel}» надіслано.`,
+    playerAway: 'не в мережі',
+    hintName: "Введіть ім'я, щоб створити кімнату.",
+    hintInvestigator: 'Оберіть персонажа, щоб приєднатися.',
+    notationInvalid: 'Це не формула кубиків. Спробуйте 1d6+2 або 2d10.',
+    secretOnce: 'лише наступний кидок',
+    handoutNoneShown: 'Нічого не показано',
     resuming: (roomCode) => `Повертаємось до кімнати ${roomCode}…`,
-    resumeFailed: 'Попередню кімнату закрито — сервер столу перезапустили. Створіть нову кімнату або приєднайтеся знову.',
+    resumeGone: (roomCode) => `Кімнату ${roomCode} закрито. Створіть нову або приєднайтеся до іншої.`,
+    resumeSeatLost: (roomCode) => `Ваше місце в кімнаті ${roomCode} вже зайняте. Приєднайтеся знову нижче.`,
+    resumeCancel: 'Скасувати',
+    myRooms: 'Мої кімнати',
+    roomReturn: 'Повернутися',
+    roomJoinAgain: 'Приєднатися знову',
+    roomChecking: 'Перевіряємо…',
+    roomUnreachable: 'Сервер столу ще не відповідає…',
+    roomHere: (count, keeperHere) =>
+      count === 0 ? 'Зараз там нікого' : `Зараз за столом: ${count}${keeperHere ? ', разом із Вартовим' : ', без Вартового'}`,
+    roomEnded: 'Кімнату закрито',
+    roomSeatLost: 'Цього дослідника вже взяв хтось інший',
+    roomRemove: (roomCode) => `Прибрати кімнату ${roomCode} з моїх кімнат`,
+    roomRemoveKeeper: 'Прибрати кімнату? Повернутися до неї Вартовим уже не вийде.',
+    roomRemovePlayer: 'Прибрати кімнату? Доведеться приєднуватися знову, як новий гравець.',
+    roomRemoveYes: 'Прибрати',
+    roomRemoveNo: 'Залишити',
     reconnecting: "З'єднання втрачено — відновлюємо…",
     rollsShowAll: (count) => `Показати всі (${count})`,
     rollsShowFewer: 'Показати менше',

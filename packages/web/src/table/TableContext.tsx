@@ -5,6 +5,9 @@ import {
   type CreateRoomResponse,
   type JoinRoomResponse,
   type ResumeRoomResponse,
+  type RoomStatusResponse,
+  type SeatLossReason,
+  type SeatStatus,
   type HandoutChange,
   type LedgerEntry,
   type MusicState,
@@ -21,6 +24,7 @@ import {
   clearSession,
   inviteCodeFromUrl,
   rememberCharacterId,
+  rememberRoom,
   rememberedCharacterId,
   saveSession,
   savedSession,
@@ -63,9 +67,9 @@ interface TableState {
   resumeCode: string | null;
   /** In a room whose connection dropped and is being retried; the room stays on screen. */
   reconnecting: boolean;
-  /** The last attempt to get back into a room failed because the room is gone (say, the server
-   * restarted): the join form explains why it's showing. */
-  resumeFailed: boolean;
+  /** The last attempt to get back into a room was refused: the join form explains why it's
+   * showing, and offers the code again if only the seat was lost. */
+  resumeFailed: { reason: SeatLossReason; roomCode: string } | null;
 }
 
 interface TableContextValue extends TableState {
@@ -73,6 +77,9 @@ interface TableContextValue extends TableState {
   joinRoom: (roomCode: string, name: string, characterKey: string) => void;
   /** Which investigators are already at that room's table (null if it can't be asked). */
   lookUpRoom: (roomCode: string) => Promise<RoomLookup>;
+  /** Take up a seat this device already holds (see `savedRooms`), as the same person. */
+  returnToRoom: (session: TableSession) => void;
+  /** Leave the room on screen. The seat is kept, so it can be returned to. */
   leaveRoom: () => void;
   selectCharacter: (id: string | null) => void;
   rollSkill: (args: { skill: number; label?: string; difficulty?: Difficulty; modifierDice?: number; secret?: boolean }) => void;
@@ -83,7 +90,12 @@ interface TableContextValue extends TableState {
     onEntry?: (entry: LedgerEntry) => void,
   ) => void;
   rollSanity: (args: { sanity: number; startingSanity?: number; lostThisSession?: number; loss: string; secret?: boolean }) => void;
-  requestRoll: (args: { targetPlayerId: string; skillLabel: string; difficulty?: Difficulty; modifierDice?: number }) => void;
+  /** Asks a player for a roll. `onSent` runs once the server has passed the request on; if it
+   * couldn't (the player is away), the error shows instead. */
+  requestRoll: (
+    args: { targetPlayerId: string; skillLabel: string; difficulty?: Difficulty; modifierDice?: number },
+    onSent?: () => void,
+  ) => void;
   /** Keeper only (the server rejects anyone else). Applies locally at once so the controls feel
    * instant, and relays to the room at a throttled rate so dragging a volume slider doesn't
    * flood the socket. */
@@ -113,7 +125,7 @@ const initialState: TableState = {
   selectedCharacterId: null,
   resumeCode: null,
   reconnecting: false,
-  resumeFailed: false,
+  resumeFailed: null,
 };
 
 /** The same step the server applies, so the Keeper's own screen and everyone else's agree. */
@@ -130,6 +142,26 @@ const MUSIC_EMIT_INTERVAL_MS = 120;
 
 type Entered = Extract<JoinRoomResponse, { ok: true }>;
 
+/** How long to wait for the server to say what has become of this device's seats. It sleeps
+ * between sessions, so this has to cover a cold start. */
+const STATUS_TIMEOUT_MS = 10_000;
+
+/** Asks about remembered seats over a connection of its own, closed straight after: looking at the
+ * list shouldn't keep a connection open (and the server awake). Null if there was no answer. */
+export function checkSeats(seats: TableSession[]): Promise<SeatStatus[] | null> {
+  return new Promise((resolve) => {
+    const socket = io(SERVER_URL, { forceNew: true });
+    const finish = (answer: SeatStatus[] | null) => {
+      window.clearTimeout(timer);
+      socket.disconnect();
+      resolve(answer);
+    };
+    const timer = window.setTimeout(() => finish(null), STATUS_TIMEOUT_MS);
+    const payload = { seats: seats.map(({ roomCode, playerId, token }) => ({ roomCode, playerId, token })) };
+    socket.emit(SOCKET_EVENTS.roomStatus, payload, (res: RoomStatusResponse) => finish(res.ok ? res.seats : null));
+  });
+}
+
 export function TableProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<TableState>(() => ({ ...initialState, selectedCharacterId: rememberedCharacterId() }));
   const socketRef = useRef<Socket | null>(null);
@@ -142,12 +174,19 @@ export function TableProvider({ children }: { children: ReactNode }) {
   function enterRoom(res: Entered) {
     sessionRef.current = { roomCode: res.roomCode, playerId: res.playerId, token: res.resumeToken };
     saveSession(sessionRef.current);
+    rememberRoom({
+      ...sessionRef.current,
+      isKeeper: res.isKeeper,
+      name: res.players.find((p) => p.id === res.playerId)?.name ?? '',
+      scenario: res.scenario,
+      lastVisit: Date.now(),
+    });
     setState((s) => ({
       ...s,
       status: 'connected',
       reconnecting: false,
       resumeCode: null,
-      resumeFailed: false,
+      resumeFailed: null,
       error: null,
       roomCode: res.roomCode,
       playerId: res.playerId,
@@ -160,11 +199,27 @@ export function TableProvider({ children }: { children: ReactNode }) {
     }));
   }
 
-  /** The server doesn't know us any more (it restarted, or the room is gone). */
-  function dropSession() {
+  /** The server won't take us back (the room is gone, or the seat is). Stop trying; the entry in
+   * "my rooms" stays, saying what happened, until the player removes it. */
+  function dropSession(reason: SeatLossReason, roomCode: string) {
     sessionRef.current = null;
     clearSession();
-    setState((s) => ({ ...initialState, selectedCharacterId: s.selectedCharacterId, resumeFailed: true }));
+    socketRef.current?.disconnect();
+    socketRef.current = null;
+    setState((s) => ({ ...initialState, selectedCharacterId: s.selectedCharacterId, resumeFailed: { reason, roomCode } }));
+  }
+
+  /** Asks to be put back in the session's seat over a connected socket. */
+  function resume(socket: Socket) {
+    const session = sessionRef.current;
+    if (!session) return;
+    const { roomCode, playerId, token } = session;
+    socket.emit(SOCKET_EVENTS.resumeRoom, { roomCode, playerId, token }, (res: ResumeRoomResponse) => {
+      // An answer about a seat we have since walked away from changes nothing.
+      if (sessionRef.current !== session) return;
+      if (res.ok) enterRoom(res);
+      else dropSession(res.reason ?? 'gone', roomCode);
+    });
   }
 
   function ensureSocket(): Socket {
@@ -172,14 +227,7 @@ export function TableProvider({ children }: { children: ReactNode }) {
     const socket = io(SERVER_URL, { autoConnect: true });
     // Fires on the first connection and on every automatic reconnection (a phone waking up, the
     // network coming back). A fresh socket knows nobody, so if we were in a room, say who we are.
-    socket.on('connect', () => {
-      const session = sessionRef.current;
-      if (!session) return;
-      socket.emit(SOCKET_EVENTS.resumeRoom, session, (res: ResumeRoomResponse) => {
-        if (res.ok) enterRoom(res);
-        else dropSession();
-      });
-    });
+    socket.on('connect', () => resume(socket));
     socket.on('disconnect', (reason) => {
       // A deliberate leave (client disconnect) is handled by leaveRoom; anything else is a drop
       // that socket.io is already retrying.
@@ -231,7 +279,7 @@ export function TableProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const createRoom = useCallback((name: string, scenario?: string) => {
-    setState((s) => ({ ...s, status: 'connecting', error: null, resumeFailed: false }));
+    setState((s) => ({ ...s, status: 'connecting', error: null, resumeFailed: null }));
     const socket = ensureSocket();
     socket.emit(SOCKET_EVENTS.createRoom, { name, scenario }, (res: CreateRoomResponse) => {
       if (!res.ok) {
@@ -243,7 +291,7 @@ export function TableProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const joinRoom = useCallback((roomCode: string, name: string, characterKey: string) => {
-    setState((s) => ({ ...s, status: 'connecting', error: null, resumeFailed: false }));
+    setState((s) => ({ ...s, status: 'connecting', error: null, resumeFailed: null }));
     const socket = ensureSocket();
     socket.emit(SOCKET_EVENTS.joinRoom, { roomCode, name, characterKey }, (res: JoinRoomResponse) => {
       if (!res.ok) {
@@ -269,6 +317,16 @@ export function TableProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const returnToRoom = useCallback((session: TableSession) => {
+    sessionRef.current = { roomCode: session.roomCode, playerId: session.playerId, token: session.token };
+    // Saved at once, so a reload while still on the way carries on to the same room.
+    saveSession(sessionRef.current);
+    setState((s) => ({ ...s, status: 'connecting', resumeCode: session.roomCode, error: null, resumeFailed: null }));
+    const socket = ensureSocket();
+    // A socket still connecting asks as soon as it's through.
+    if (socket.connected) resume(socket);
+  }, []);
+
   const musicEmit = useRef<{ timer: number | null; lastSent: number; pending: MusicState | null }>({
     timer: null,
     lastSent: 0,
@@ -278,7 +336,7 @@ export function TableProvider({ children }: { children: ReactNode }) {
   const leaveRoom = useCallback(() => {
     if (musicEmit.current.timer !== null) window.clearTimeout(musicEmit.current.timer);
     musicEmit.current = { timer: null, lastSent: 0, pending: null };
-    // Leaving on purpose: forget the room so a reload doesn't pull the player back into it.
+    // Leaving on purpose: a reload mustn't pull the player back in. The seat stays in "my rooms".
     sessionRef.current = null;
     clearSession();
     socketRef.current?.disconnect();
@@ -322,7 +380,11 @@ export function TableProvider({ children }: { children: ReactNode }) {
   );
 
   const requestRoll = useCallback<TableContextValue['requestRoll']>(
-    (args) => guardedEmit(SOCKET_EVENTS.requestRoll, args),
+    (args, onSent) =>
+      guardedEmit<{ ok: boolean; error?: string }>(SOCKET_EVENTS.requestRoll, args, (res) => {
+        if (res.ok) onSent?.();
+        else setState((s) => ({ ...s, error: res.error ?? 'Could not send the request.' }));
+      }),
     [state.roomCode, state.playerId],
   );
 
@@ -375,6 +437,7 @@ export function TableProvider({ children }: { children: ReactNode }) {
         createRoom,
         joinRoom,
         lookUpRoom,
+        returnToRoom,
         leaveRoom,
         selectCharacter,
         rollSkill,

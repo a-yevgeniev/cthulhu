@@ -68,7 +68,7 @@ export function HandoutDisplay() {
         <button
           type="button"
           onClick={() => changeHandouts({ type: 'clear' })}
-          className={`self-end px-3 py-1 text-[11px] uppercase tracking-wider ${GHOST_BTN}`}
+          className={`min-h-11 self-end px-3 py-1 text-[11px] uppercase tracking-wider ${GHOST_BTN}`}
         >
           {t.table.handoutHideAll}
         </button>
@@ -82,7 +82,7 @@ export function HandoutDisplay() {
                 <button
                   type="button"
                   onClick={() => changeHandouts({ type: 'hide', id: image.id })}
-                  className={`px-3 py-1 text-[11px] uppercase tracking-wider ${GHOST_BTN}`}
+                  className={`min-h-11 px-3 py-1 text-[11px] uppercase tracking-wider ${GHOST_BTN}`}
                 >
                   {t.table.handoutHide}
                 </button>
@@ -191,14 +191,15 @@ export function HandoutLibrary() {
     <Section
       id="handouts"
       title={t.table.handoutsHeading}
-      summary={handouts.length > 0 ? `${t.table.handoutOnDisplay}: ${handouts.length}` : undefined}
+      // Always a line of summary, so the header keeps its height as images go up and down.
+      summary={handouts.length > 0 ? `${t.table.handoutOnDisplay}: ${handouts.length}` : t.table.handoutNoneShown}
     >
       <div className="flex justify-end">
         <button
           type="button"
           disabled={busy}
           onClick={() => fileInput.current?.click()}
-          className={`px-3 py-1 text-[11px] uppercase tracking-wider disabled:opacity-40 ${GHOST_BTN}`}
+          className={`min-h-11 px-3 py-1 text-[11px] uppercase tracking-wider disabled:opacity-40 ${GHOST_BTN}`}
         >
           {t.table.handoutAdd}
         </button>
@@ -258,7 +259,7 @@ export function HandoutLibrary() {
               <button
                 type="button"
                 onClick={() => remove(handout)}
-                className="self-start text-[10px] uppercase tracking-wider text-oxblood/80 transition-colors hover:text-oxblood"
+                className="min-h-11 self-start pr-3 text-[10px] uppercase tracking-wider text-oxblood/80 transition-colors hover:text-oxblood"
               >
                 {t.table.handoutRemove}
               </button>

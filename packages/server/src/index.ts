@@ -11,6 +11,7 @@ import {
   type JoinRoomRequest,
   type JoinRoomResponse,
   type LedgerEntry,
+  MAX_STATUS_SEATS,
   type MusicState,
   type NotationRollRequest,
   type Player,
@@ -19,7 +20,10 @@ import {
   type ResumeRoomRequest,
   type ResumeRoomResponse,
   type RollRequestPayload,
+  type RoomStatusRequest,
+  type RoomStatusResponse,
   type SanityRollRequest,
+  type SeatStatus,
   type SetHandoutAck,
   type SetHandoutRequest,
   type SetMusicAck,
@@ -39,6 +43,7 @@ import {
   makePlayerId,
   makeRoomCode,
   openRoom,
+  persistRoom,
   playersList,
   reconnectPlayer,
   removePlayerSocket,
@@ -195,6 +200,27 @@ function recordEntry(room: LiveRoom, playerId: string, playerName: string, kind:
   return entry;
 }
 
+/** What a remembered seat leads to now. Reads only: asking doesn't put anyone in the room. */
+function seatStatus(seat: ResumeRoomRequest): SeatStatus {
+  const roomCode = typeof seat?.roomCode === 'string' ? seat.roomCode.trim().toUpperCase() : '';
+  const playerId = typeof seat?.playerId === 'string' ? seat.playerId : '';
+  const room = getRoom(roomCode);
+  if (!room) return { roomCode, playerId, state: 'gone' };
+  const player = room.players.get(playerId);
+  if (!player || !tokenMatches(room, playerId, seat.token)) return { roomCode, playerId, state: 'seatLost' };
+  const here = playersList(room).filter((p) => p.connected);
+  return {
+    roomCode,
+    playerId,
+    state: 'open',
+    isKeeper: player.isKeeper,
+    name: player.name,
+    scenario: room.scenario,
+    playersHere: here.length,
+    keeperHere: here.some((p) => p.isKeeper),
+  };
+}
+
 io.on('connection', (socket: Socket) => {
   socket.on(SOCKET_EVENTS.createRoom, (payload: CreateRoomRequest, ackArg: unknown) => {
     const ack = safeAck<CreateRoomResponse>(ackArg);
@@ -216,7 +242,7 @@ io.on('connection', (socket: Socket) => {
       roomCode: code,
       playerId,
       isKeeper: true,
-      resumeToken: issueToken(room, playerId),
+      resumeToken: issueToken(room, player),
       players: playersList(room),
       ledger: [],
       music: room.music,
@@ -235,7 +261,7 @@ io.on('connection', (socket: Socket) => {
     }
     const room = getRoom(code);
     if (!room) {
-      ack({ ok: false, error: 'Room not found. Check the code, or ask the Keeper to re-share it after a server restart.' });
+      ack({ ok: false, error: 'Room not found. Check the code with the Keeper.' });
       return;
     }
     const characterKey = typeof payload.characterKey === 'string' && CHARACTER_KEY.test(payload.characterKey) ? payload.characterKey : null;
@@ -260,7 +286,7 @@ io.on('connection', (socket: Socket) => {
       roomCode: code,
       playerId,
       isKeeper: false,
-      resumeToken: issueToken(room, playerId),
+      resumeToken: issueToken(room, player),
       players: playersList(room),
       ledger: ledgerFor(code, playerId),
       music: room.music,
@@ -280,6 +306,15 @@ io.on('connection', (socket: Socket) => {
     ack({ ok: true, taken: takenCharacterKeys(room), scenario: room.scenario });
   });
 
+  socket.on(SOCKET_EVENTS.roomStatus, (payload: RoomStatusRequest, ackArg: unknown) => {
+    const ack = safeAck<RoomStatusResponse>(ackArg);
+    if (!Array.isArray(payload?.seats) || payload.seats.length > MAX_STATUS_SEATS) {
+      ack({ ok: false, error: 'Invalid status request.' });
+      return;
+    }
+    ack({ ok: true, seats: payload.seats.map(seatStatus) });
+  });
+
   // A reload or a dropped connection gives the client a fresh socket; this puts the same player
   // back on it. Both the id and the secret token must match, so knowing a player's id (it is
   // public to the room) never lets anyone — least of all into the Keeper's seat — take their place.
@@ -289,8 +324,12 @@ io.on('connection', (socket: Socket) => {
     const playerId = typeof payload?.playerId === 'string' ? payload.playerId : '';
     const room = getRoom(code);
     const player = room?.players.get(playerId);
-    if (!room || !player || !tokenMatches(room, playerId, payload.token)) {
-      ack({ ok: false, error: 'That room is no longer available.' });
+    if (!room) {
+      ack({ ok: false, error: 'That room is no longer available.', reason: 'gone' });
+      return;
+    }
+    if (!player || !tokenMatches(room, playerId, payload.token)) {
+      ack({ ok: false, error: 'Your seat at that table is no longer yours.', reason: 'seatLost' });
       return;
     }
     // Someone else took this player's investigator while they were away.
@@ -300,6 +339,7 @@ io.on('connection', (socket: Socket) => {
       return;
     }
     reconnectPlayer(room, playerId, socket.id);
+    persistRoom(room);
     socket.join(code);
     socket.data = { roomCode: code, playerId } satisfies SocketData;
     ack({
@@ -350,6 +390,7 @@ io.on('connection', (socket: Socket) => {
     } else {
       room.handout.shown = [];
     }
+    persistRoom(room);
     io.to(room.code).emit(SOCKET_EVENTS.handoutChange, change);
     ack({ ok: true });
   });
@@ -372,6 +413,7 @@ io.on('connection', (socket: Socket) => {
       return;
     }
     room.music = music;
+    persistRoom(room);
     io.to(room.code).emit(SOCKET_EVENTS.musicState, music);
     ack({ ok: true });
   });
@@ -499,6 +541,7 @@ io.on('connection', (socket: Socket) => {
       return;
     }
     removePlayerSocket(room, data.playerId);
+    persistRoom(room);
     broadcastPlayers(room);
   });
 });

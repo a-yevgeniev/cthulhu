@@ -305,7 +305,7 @@ function KeeperMusic() {
     <Section
       id="music"
       title={t.table.music}
-      summary={music ? `${music.playing ? '▶ ' : '❚❚ '}${music.title || t.table.musicNothing}` : undefined}
+      summary={music ? `${music.playing ? '▶ ' : '❚❚ '}${music.title || t.table.musicNothing}` : t.table.musicNothing}
       keepMounted
       collapsedExtra={
         <div className="flex items-center gap-3 border-t border-ink-line/60 px-4 py-1">
