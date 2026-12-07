@@ -103,6 +103,11 @@ interface TableContextValue extends TableState {
     onEntry?: (entry: LedgerEntry) => void,
   ) => void;
   rollSanity: (args: { sanity: number; startingSanity?: number; lostThisSession?: number; loss: string; secret?: boolean }) => void;
+  /** Push a failed roll of one's own; the server rolls it again and records it as a new entry. */
+  pushRoll: (entryId: string) => void;
+  /** Spend Luck on a failed roll of one's own. `onSpent` runs once the server has taken it, for
+   * the caller to take the points off the investigator. */
+  spendLuck: (entryId: string, points: number, onSpent?: () => void) => void;
   /** Asks a player for a roll. `onSent` runs once the server has passed the request on; if it
    * couldn't (the player is away), the error shows instead. */
   requestRoll: (
@@ -403,6 +408,21 @@ export function TableProvider({ children }: { children: ReactNode }) {
     [state.roomCode, state.playerId],
   );
 
+  const pushRoll = useCallback<TableContextValue['pushRoll']>(
+    (entryId) => guardedEmit<RollAck>(SOCKET_EVENTS.rollPush, { entryId }, (res) => {
+      if (!res.ok) setState((s) => ({ ...s, error: res.error }));
+    }),
+    [state.roomCode, state.playerId],
+  );
+
+  const spendLuck = useCallback<TableContextValue['spendLuck']>(
+    (entryId, points, onSpent) => guardedEmit<RollAck>(SOCKET_EVENTS.rollLuck, { entryId, points }, (res) => {
+      if (res.ok) onSpent?.();
+      else setState((s) => ({ ...s, error: res.error }));
+    }),
+    [state.roomCode, state.playerId],
+  );
+
   const rollSanity = useCallback<TableContextValue['rollSanity']>(
     (args) => guardedEmit<RollAck>(SOCKET_EVENTS.rollSanity, args, (res) => {
       if (!res.ok) setState((s) => ({ ...s, error: res.error }));
@@ -523,6 +543,8 @@ export function TableProvider({ children }: { children: ReactNode }) {
         rollSkill,
         rollNotation,
         rollSanity,
+        pushRoll,
+        spendLuck,
         requestRoll,
         setMusic,
         changeHandouts,

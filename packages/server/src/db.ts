@@ -55,6 +55,14 @@ db.exec(`
   );
 
   CREATE INDEX IF NOT EXISTS seats_room_idx ON seats(room_code);
+
+  -- Ledger entries that push an earlier roll or spend Luck on it. UNIQUE on follows_id: a roll is
+  -- followed up once, and the insert is what claims it.
+  CREATE TABLE IF NOT EXISTS ledger_follow (
+    entry_id TEXT PRIMARY KEY REFERENCES ledger(id),
+    follows_id TEXT NOT NULL UNIQUE REFERENCES ledger(id),
+    action TEXT NOT NULL
+  );
 `);
 
 export interface StoredRoom {
@@ -143,20 +151,49 @@ export function insertPlayer(player: Player & { roomCode: string }): void {
   ).run(player.id, player.roomCode, player.name, player.isKeeper ? 1 : 0, Date.now());
 }
 
+/** Writes the entry; one that follows up an earlier roll also claims it, and throws (writing
+ * nothing) if that roll has been followed up already. */
 export function insertLedgerEntry(roomCode: string, entry: LedgerEntry): void {
-  db.prepare(
-    'INSERT INTO ledger (id, room_code, player_id, player_name, timestamp, kind, label, secret, result_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-  ).run(
-    entry.id,
-    roomCode,
-    entry.playerId,
-    entry.playerName,
-    entry.timestamp,
-    entry.kind,
-    entry.label,
-    entry.secret ? 1 : 0,
-    JSON.stringify(entry.result),
-  );
+  db.exec('BEGIN');
+  try {
+    db.prepare(
+      'INSERT INTO ledger (id, room_code, player_id, player_name, timestamp, kind, label, secret, result_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    ).run(
+      entry.id,
+      roomCode,
+      entry.playerId,
+      entry.playerName,
+      entry.timestamp,
+      entry.kind,
+      entry.label,
+      entry.secret ? 1 : 0,
+      JSON.stringify(entry.result),
+    );
+    if (entry.follows) {
+      db.prepare('INSERT INTO ledger_follow (entry_id, follows_id, action) VALUES (?, ?, ?)').run(
+        entry.id,
+        entry.follows.entryId,
+        entry.follows.action,
+      );
+    }
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+/** Whether an entry has already been pushed or had Luck spent on it. */
+export function isFollowedUp(entryId: string): boolean {
+  return db.prepare('SELECT 1 FROM ledger_follow WHERE follows_id = ?').get(entryId) !== undefined;
+}
+
+/** One entry of a room's ledger, whoever may see it. */
+export function ledgerEntry(roomCode: string, entryId: string): LedgerEntry | undefined {
+  const row = db
+    .prepare(`${LEDGER_SELECT} WHERE l.room_code = ? AND l.id = ?`)
+    .get(roomCode, entryId) as unknown as LedgerRow | undefined;
+  return row && fromRow(row);
 }
 
 interface LedgerRow {
@@ -168,23 +205,35 @@ interface LedgerRow {
   label: string;
   secret: number;
   result_json: string;
+  follows_id: string | null;
+  follow_action: string | null;
+}
+
+const LEDGER_SELECT =
+  'SELECT l.*, f.follows_id AS follows_id, f.action AS follow_action FROM ledger l LEFT JOIN ledger_follow f ON f.entry_id = l.id';
+
+function fromRow(r: LedgerRow): LedgerEntry {
+  return {
+    id: r.id,
+    playerId: r.player_id,
+    playerName: r.player_name,
+    timestamp: r.timestamp,
+    kind: r.kind,
+    label: r.label,
+    secret: r.secret === 1,
+    result: JSON.parse(r.result_json),
+    ...(r.follows_id && (r.follow_action === 'push' || r.follow_action === 'luck')
+      ? { follows: { entryId: r.follows_id, action: r.follow_action } }
+      : {}),
+  };
 }
 
 /** Ledger visible to `viewerPlayerId`: secret entries only show to their roller. Keepers see everything by passing null. */
 export function ledgerFor(roomCode: string, viewerPlayerId: string | null): LedgerEntry[] {
   const rows = db
-    .prepare('SELECT * FROM ledger WHERE room_code = ? ORDER BY timestamp ASC')
+    .prepare(`${LEDGER_SELECT} WHERE l.room_code = ? ORDER BY l.timestamp ASC`)
     .all(roomCode) as unknown as LedgerRow[];
   return rows
     .filter((r) => r.secret === 0 || viewerPlayerId === null || r.player_id === viewerPlayerId)
-    .map((r) => ({
-      id: r.id,
-      playerId: r.player_id,
-      playerName: r.player_name,
-      timestamp: r.timestamp,
-      kind: r.kind,
-      label: r.label,
-      secret: r.secret === 1,
-      result: JSON.parse(r.result_json),
-    }));
+    .map(fromRow);
 }

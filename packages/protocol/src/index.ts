@@ -11,6 +11,8 @@ export const SOCKET_EVENTS = {
   rollSkill: 'roll:skill',
   rollNotation: 'roll:notation',
   rollSanity: 'roll:sanity',
+  rollPush: 'roll:push',
+  rollLuck: 'roll:luck',
   rollBroadcast: 'roll:new',
   requestRoll: 'roll:request',
   rollPrompt: 'roll:prompt',
@@ -46,7 +48,12 @@ export interface LedgerEntry {
   /** Visible only to the keeper and the roller; other players never receive it. */
   secret: boolean;
   result: SkillRollResult | DiceRollResult | SanityRollResult;
+  /** Set when this entry pushes an earlier failed roll, or spends Luck on it. The earlier entry
+   * stays as it was; each one can be followed up once. */
+  follows?: { entryId: string; action: FollowUpAction };
 }
+
+export type FollowUpAction = 'push' | 'luck';
 
 // ---------------------------------------------------------------- background music
 
@@ -300,6 +307,24 @@ export interface SanityRollRequest {
   lostThisSession?: number;
   loss: string;
   secret?: boolean;
+}
+
+/** Push a failed skill roll of one's own: the server rolls it again with the same skill,
+ * difficulty and bonus/penalty dice. */
+export interface PushRollRequest {
+  roomCode: string;
+  playerId: string;
+  entryId: string;
+}
+
+/** Spend Luck on a failed skill roll of one's own, lowering it by `points`. The server checks
+ * them against the Luck on the sheet the player's device last sent; the device then takes them
+ * off its own sheet. */
+export interface LuckSpendRequest {
+  roomCode: string;
+  playerId: string;
+  entryId: string;
+  points: number;
 }
 
 export type RollAck = { ok: true; entry: LedgerEntry } | { ok: false; error: string };

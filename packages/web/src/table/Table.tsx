@@ -1,8 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { derivedStats, isValidNotation, maxSanity, type Difficulty, type SanityRollResult } from 'coc7-engine';
+import {
+  cheapestLuckSpend,
+  derivedStats,
+  isValidNotation,
+  maxSanity,
+  type Difficulty,
+  type SanityRollResult,
+  type SkillRollResult,
+} from 'coc7-engine';
 import type { LedgerEntry } from 'coc7-protocol';
 import { useTable, type RoomLookup } from './TableContext';
 import { useLocale } from '../i18n/LocaleContext';
+import { en, uk } from '../i18n/translations';
 import { useCharacters } from '../CharacterContext';
 import { PREGEN_TEMPLATES, weaponDamageNotation, type CharacterWeapon, type Investigator } from '../character';
 import { rollDisplay } from '../successLevel';
@@ -296,8 +305,63 @@ function ConnectForm() {
   );
 }
 
-function EntryRow({ entry, t }: { entry: LedgerEntry; t: ReturnType<typeof useLocale>['t'] }) {
-  const { players } = useTable();
+/** Rolls the rules don't let anyone push or spend Luck on: Luck and Sanity rolls themselves. The
+ * label is in the roller's language, so both are checked. */
+const UNFOLLOWABLE_LABELS = new Set([en.sheet.luck, uk.sheet.luck, en.sheet.san, uk.sheet.san]);
+
+/** Push and Spend Luck under a failed skill roll of one's own that hasn't been followed up. Luck
+ * is offered only as the cheapest spend that makes the roll pass, and only for an investigator
+ * who has that much; the Keeper's NPCs can push but have no Luck. */
+function FollowUpActions({ entry, result }: { entry: LedgerEntry; result: SkillRollResult }) {
+  const { t } = useLocale();
+  const { isKeeper, selectedCharacterId, pushRoll, spendLuck } = useTable();
+  const { characters, updateCharacter } = useCharacters();
+  const [sent, setSent] = useState(false);
+  const character = isKeeper ? undefined : characters.find((c) => c.id === selectedCharacterId);
+  const luck = character && result.roll !== 100 ? cheapestLuckSpend(result, character.currentLuck) : null;
+  if (sent) return null;
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={() => {
+          setSent(true);
+          pushRoll(entry.id);
+        }}
+        className={`min-h-11 px-3 text-[11px] uppercase tracking-wider ${GHOST_BTN}`}
+      >
+        {t.rollLog.push}
+      </button>
+      {luck && character && (
+        <button
+          type="button"
+          onClick={() => {
+            setSent(true);
+            spendLuck(entry.id, luck.cost, () =>
+              updateCharacter(character.id, (c) => ({ ...c, currentLuck: Math.max(0, c.currentLuck - luck.cost) })),
+            );
+          }}
+          className={`min-h-11 px-3 text-[11px] uppercase tracking-wider ${GHOST_BTN}`}
+        >
+          {t.table.spendLuckToPass(luck.cost)}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function EntryRow({
+  entry,
+  followedUp,
+  t,
+}: {
+  entry: LedgerEntry;
+  /** Already pushed or had Luck spent on it. */
+  followedUp: boolean;
+  t: ReturnType<typeof useLocale>['t'];
+}) {
+  const { players, playerId } = useTable();
   const roller = displayName(
     players.find((p) => p.id === entry.playerId),
     entry.playerName,
@@ -336,6 +400,12 @@ function EntryRow({ entry, t }: { entry: LedgerEntry; t: ReturnType<typeof useLo
           </div>
           <div className={`text-[10px] font-semibold uppercase tracking-wider ${style.textClass}`}>
             {style.label}
+            {entry.kind === 'skill' && (
+              <span className="font-normal normal-case tracking-normal text-paper-dim">
+                {skillResult.pushed && t.rollLog.pushed}
+                {skillResult.luckSpent > 0 && t.rollLog.luckSpent(skillResult.luckSpent)}
+              </span>
+            )}
           </div>
           {entry.kind === 'sanity' && (
             <div className="mt-0.5 text-xs text-paper-dim">
@@ -350,6 +420,15 @@ function EntryRow({ entry, t }: { entry: LedgerEntry; t: ReturnType<typeof useLo
     );
   }
 
+  const rolled = entry.kind === 'skill' ? (entry.result as SkillRollResult) : undefined;
+  const canFollowUp =
+    rolled !== undefined &&
+    entry.playerId === playerId &&
+    !followedUp &&
+    !rolled.succeeded &&
+    !rolled.pushed &&
+    !UNFOLLOWABLE_LABELS.has(entry.label);
+
   return (
     <div className="log-row-in flex flex-col gap-2 border-b border-ink-line/60 py-3">
       <div className="flex items-center justify-between text-[11px] text-paper-dim">
@@ -360,6 +439,7 @@ function EntryRow({ entry, t }: { entry: LedgerEntry; t: ReturnType<typeof useLo
         </span>
       </div>
       {body}
+      {canFollowUp && rolled && <FollowUpActions entry={entry} result={rolled} />}
     </div>
   );
 }
@@ -733,11 +813,12 @@ function RecentRolls() {
   if (ledger.length === 0) return <p className="py-2 text-center text-sm text-paper-dim">{t.table.empty}</p>;
 
   const shown = all ? ledger : ledger.slice(-RECENT_ROLLS);
+  const followed = new Set(ledger.flatMap((e) => (e.follows ? [e.follows.entryId] : [])));
   return (
     <div className="flex flex-col" aria-live="polite">
       <div className="flex flex-col-reverse">
         {shown.map((entry) => (
-          <EntryRow key={entry.id} entry={entry} t={t} />
+          <EntryRow key={entry.id} entry={entry} followedUp={followed.has(entry.id)} t={t} />
         ))}
       </div>
       {ledger.length > RECENT_ROLLS && (
@@ -929,7 +1010,8 @@ function RollFeedback() {
           onClick={() => setLatest(null)}
           className="pointer-events-auto w-full max-w-md border border-brass bg-ink-raised px-4 text-left shadow-lg"
         >
-          <EntryRow entry={latest} t={t} />
+          {/* No Push / Luck here: the toast is a button itself, and the log below has them. */}
+          <EntryRow entry={latest} followedUp t={t} />
         </button>
       )}
     </div>
@@ -942,10 +1024,17 @@ function RoomView() {
   useSeatInvestigator(players.find((p) => p.id === playerId)?.characterKey);
   // The roll picker opens from the roll form, and from a request for a skill the sheet doesn't list.
   const [picker, setPicker] = useState<PickerRequest | null>(null);
+  const rolls = (
+    <>
+      <RollComposer picker={picker} onPicker={setPicker} />
+      <RecentRolls />
+    </>
+  );
 
   return (
-    // The Keeper's tools get a column of their own once the screen is wide enough for two.
-    <div className={`mx-auto flex max-w-md flex-col gap-6 px-4 py-6 ${isKeeper ? 'lg:max-w-5xl' : ''}`}>
+    // Two columns once the screen is wide enough: the Keeper's tools beside the table, or for a
+    // player, their investigator beside the dice. On a phone it's one column in the same order.
+    <div className="mx-auto flex max-w-md flex-col gap-6 px-4 py-6 lg:max-w-5xl">
       {reconnecting && (
         <p role="status" className="border border-oxblood/70 px-4 py-2 text-center text-xs uppercase tracking-wider text-oxblood">
           {t.table.reconnecting}
@@ -980,7 +1069,7 @@ function RoomView() {
 
       <KeeperAlerts />
 
-      <div className={isKeeper ? 'flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start' : 'flex flex-col gap-6'}>
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start">
         <div className="flex flex-col gap-6">
           <div>
             <h2 className={`mb-2 ${LABEL}`}>{t.table.players}</h2>
@@ -1001,19 +1090,22 @@ function RoomView() {
           </div>
 
           <Vitals />
-          <RollComposer picker={picker} onPicker={setPicker} />
-          <RecentRolls />
+          {isKeeper && rolls}
         </div>
 
-        {isKeeper && (
-          <div className="flex flex-col gap-6">
-            <InvestigatorsPanel />
-            <KeeperRequestPanel />
-            <NpcPanel />
-            <HandoutLibrary />
-            <MusicPanel />
-          </div>
-        )}
+        <div className="flex flex-col gap-6">
+          {isKeeper ? (
+            <>
+              <InvestigatorsPanel />
+              <KeeperRequestPanel />
+              <NpcPanel />
+              <HandoutLibrary />
+              <MusicPanel />
+            </>
+          ) : (
+            rolls
+          )}
+        </div>
       </div>
 
       <HandoutDisplay />

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
 import { Server as SocketIOServer, type Socket } from 'socket.io';
-import { rollNotation, sanityCheck, skillRoll } from 'coc7-engine';
+import { pushRoll, rollNotation, sanityCheck, skillRoll, spendLuck, type SkillRollResult } from 'coc7-engine';
 import {
   SOCKET_EVENTS,
   type CreateRoomRequest,
@@ -11,10 +11,12 @@ import {
   type JoinRoomRequest,
   type JoinRoomResponse,
   type LedgerEntry,
+  type LuckSpendRequest,
   MAX_STATUS_SEATS,
   type MusicState,
   type NotationRollRequest,
   type Player,
+  type PushRollRequest,
   type RollAck,
   type RollPrompt,
   type ResumeRoomRequest,
@@ -36,7 +38,7 @@ import {
   type TakenCharactersRequest,
   type TakenCharactersResponse,
 } from 'coc7-protocol';
-import { insertLedgerEntry, insertPlayer, ledgerFor } from './db.js';
+import { insertLedgerEntry, insertPlayer, isFollowedUp, ledgerEntry, ledgerFor } from './db.js';
 import {
   addPlayer,
   connectedHolder,
@@ -264,6 +266,40 @@ function recordEntry(room: LiveRoom, playerId: string, playerName: string, kind:
     label,
     secret,
     result,
+  };
+  insertLedgerEntry(room.code, entry);
+  broadcastEntry(room, entry);
+  return entry;
+}
+
+/**
+ * The roll a push or Luck spend is aimed at, if the asker may act on it: a skill roll of their
+ * own in this room that failed and hasn't been pushed or followed up already. Otherwise the reason.
+ */
+function followableRoll(room: LiveRoom, playerId: string, entryId: unknown): { entry: LedgerEntry; result: SkillRollResult } | string {
+  const entry = typeof entryId === 'string' ? ledgerEntry(room.code, entryId) : undefined;
+  if (!entry || entry.playerId !== playerId) return 'No such roll of yours.';
+  if (entry.kind !== 'skill') return 'Only skill rolls can be pushed or have Luck spent on them.';
+  const result = entry.result as SkillRollResult;
+  if (result.succeeded) return 'That roll already succeeded.';
+  if (result.pushed) return 'A pushed roll stands as it is.';
+  if (isFollowedUp(entry.id)) return 'That roll has already been followed up.';
+  return { entry, result };
+}
+
+/** Record what came of pushing a roll or spending Luck on it, as a new entry under the same
+ * name, label and visibility; the earlier one stays as it was. */
+function recordFollowUp(room: LiveRoom, original: LedgerEntry, action: 'push' | 'luck', result: SkillRollResult): LedgerEntry {
+  const entry: LedgerEntry = {
+    id: randomUUID(),
+    playerId: original.playerId,
+    playerName: original.playerName,
+    timestamp: Date.now(),
+    kind: 'skill',
+    label: original.label,
+    secret: original.secret,
+    result,
+    follows: { entryId: original.id, action },
   };
   insertLedgerEntry(room.code, entry);
   broadcastEntry(room, entry);
@@ -561,6 +597,57 @@ io.on('connection', (socket: Socket) => {
     }
     const entry = recordEntry(room, player.id, player.name, 'notation', payload.label ?? payload.notation, payload.secret ?? false, result);
     ack({ ok: true, entry });
+  });
+
+  socket.on(SOCKET_EVENTS.rollPush, (payload: PushRollRequest, ackArg: unknown) => {
+    const ack = safeAck<RollAck>(ackArg);
+    const data = socketData(socket);
+    const room = data && getRoom(data.roomCode);
+    if (!data || !room || data.playerId !== payload?.playerId || data.roomCode !== payload?.roomCode) {
+      ack({ ok: false, error: 'Not connected to this room.' });
+      return;
+    }
+    const target = followableRoll(room, data.playerId, payload.entryId);
+    if (typeof target === 'string') {
+      ack({ ok: false, error: target });
+      return;
+    }
+    try {
+      ack({ ok: true, entry: recordFollowUp(room, target.entry, 'push', pushRoll(target.result)) });
+    } catch (err) {
+      ack({ ok: false, error: err instanceof Error ? err.message : 'Could not push that roll.' });
+    }
+  });
+
+  socket.on(SOCKET_EVENTS.rollLuck, (payload: LuckSpendRequest, ackArg: unknown) => {
+    const ack = safeAck<RollAck>(ackArg);
+    const data = socketData(socket);
+    const room = data && getRoom(data.roomCode);
+    if (!data || !room || data.playerId !== payload?.playerId || data.roomCode !== payload?.roomCode) {
+      ack({ ok: false, error: 'Not connected to this room.' });
+      return;
+    }
+    const target = followableRoll(room, data.playerId, payload.entryId);
+    if (typeof target === 'string') {
+      ack({ ok: false, error: target });
+      return;
+    }
+    // Luck belongs to an investigator: the Keeper's NPCs have none to spend.
+    const luck = room.sheets.get(data.playerId)?.currentLuck;
+    const points = payload.points;
+    if (luck === undefined) {
+      ack({ ok: false, error: 'No investigator sheet to spend Luck from.' });
+      return;
+    }
+    if (!Number.isInteger(points) || points < 1 || points > luck) {
+      ack({ ok: false, error: 'Not enough Luck.' });
+      return;
+    }
+    try {
+      ack({ ok: true, entry: recordFollowUp(room, target.entry, 'luck', spendLuck(target.result, points)) });
+    } catch (err) {
+      ack({ ok: false, error: err instanceof Error ? err.message : 'Cannot spend that much Luck.' });
+    }
   });
 
   socket.on(SOCKET_EVENTS.rollSanity, (payload: SanityRollRequest, ackArg: unknown) => {

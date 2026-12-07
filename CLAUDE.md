@@ -253,6 +253,15 @@ client-supplied identity):
   on the room screen itself as −/+ counters (`Vitals`, sharing `ResourceTracker` with the
   Characters sheet). There is no Sanity-check UI at the table any more — the Characters sheet
   still has one — though the server's `roll:sanity` and the ledger's rendering of it remain.
+- **Push and Spend Luck at the table** (`roll:push`, `roll:luck`). Under one's own failed skill
+  roll: Push, and for an investigator "Spend N Luck", N being the cheapest spend that makes it
+  pass (`cheapestLuckSpend`) and only if the sheet has it. The server does both with the engine,
+  only on the asker's own failed, unpushed skill roll, and checks the Luck against the sheet the
+  device last sent; the device then takes the Luck off its investigator. The result is a new
+  ledger entry with `follows: { entryId, action }`; table `ledger_follow` (UNIQUE `follows_id`)
+  makes each roll followable once, and the replay carries it. Not offered on Luck or SAN rolls
+  (by label). The Keeper can push NPC rolls but has no Luck. The Roll Log keeps its own Push /
+  Spend Luck for rolls off the table.
 - **Keeper NPCs.** `table/npcs.ts` holds a scenario's non-player characters (numbers only; names
   and cues live in `Translations.npcs`). The Keeper gets a collapsible stat card per NPC with
   tap-to-roll characteristics, skills, attacks, damage and armour (rolled or fixed), plus
@@ -270,7 +279,8 @@ client-supplied identity):
   the Keeper's localStorage. The room still only ever receives a video id.
 - **Keeper page layout.** Handouts, music and "request a roll" are collapsible sections (open
   state remembered; music keeps playing while folded), and the newest rolls sit directly under
-  the dice.
+  the dice. On a wide screen (`lg`) the room has two columns for everyone: the Keeper's tools
+  beside the table, or a player's investigator counters beside the dice and newest rolls.
 - **Keeper sees the investigators.** Each player's device sends its investigator's numbers
   (`sheet:set`, `toSharedSheet()` in `character.ts`) on entering and ~0.4 s after each change; the
   server passes them to the Keeper only and keeps them in memory, never on disk. The Keeper gets
@@ -289,7 +299,7 @@ client-supplied identity):
 
 **Deferred**: a seat can't be moved to another device or recovered after browser data is cleared
 (no accounts) — for a Keeper that means opening a new room; the Keeper role isn't transferable;
-and HP/MP/Luck still aren't tied to rolls (see Phase 3).
+and HP/MP still aren't tied to rolls (see Phase 3); Luck is, at the table, through Spend Luck.
 
 **Deploy order matters when the protocol changes**: deploy the server first (`fly deploy -a
 coc7-server --yes` from the repo root), then push `master` for the web app — a new client talking

@@ -157,6 +157,8 @@ export interface Translations {
     keeperBadge: string;
     /** A table roll typed without a name, e.g. "Skill 50". */
     unnamedSkillRoll: (skill: number) => string;
+    /** Button on a failed roll: spend this much Luck to make it pass. */
+    spendLuckToPass: (points: number) => string;
     players: string;
     leaveRoom: string;
     composerLabel: string;
@@ -746,6 +748,7 @@ export const en: Translations = {
     roomLabel: 'Room',
     keeperBadge: 'Keeper',
     unnamedSkillRoll: (skill) => `Skill ${skill}`,
+    spendLuckToPass: (points) => `Spend ${points} Luck`,
     players: 'Players',
     leaveRoom: 'Leave room',
     composerLabel: 'Roll',
@@ -1344,6 +1347,7 @@ export const uk: Translations = {
     roomLabel: 'Кімната',
     keeperBadge: 'Вартовий',
     unnamedSkillRoll: (skill) => `Навичка ${skill}`,
+    spendLuckToPass: (points) => `Витратити ${points} удачі`,
     players: 'Гравці',
     leaveRoom: 'Покинути кімнату',
     composerLabel: 'Кидок',
