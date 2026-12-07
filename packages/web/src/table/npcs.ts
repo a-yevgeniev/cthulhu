@@ -27,6 +27,18 @@ export interface Npc {
   armor?: string;
   /** Armour it always has, such as scales. */
   fixedArmor?: number;
+  /** Spells written out on the card with a Cast button (the rest are only named, in the text).
+   * Casting takes `mp` off the card's MP: a number as it is, a dice expression rolled first in the
+   * room log, or `'chosen'` for as many as the Keeper picks on the card. With `opposed` it rolls that
+   * characteristic for the opposed roll; `hpPerMp` is the damage each MP spent deals; `sanCost` is
+   * what casting costs the caster in Sanity, shown on the card. */
+  spells?: {
+    id: string;
+    mp: number | string;
+    sanCost?: string;
+    opposed?: keyof Characteristics;
+    hpPerMp?: number;
+  }[];
 }
 
 export const NPCS: Npc[] = [
@@ -145,6 +157,12 @@ export const NPCS: Npc[] = [
       { id: 'bite', value: 35, damage: '1d8' },
     ],
     fixedArmor: 1,
+    spells: [
+      { id: 'mindBlast', mp: 10, sanCost: '1d3', opposed: 'POW' },
+      { id: 'cloudMemory', mp: '1d6', sanCost: '1d2', opposed: 'POW' },
+      { id: 'dominate', mp: 1, sanCost: '1', opposed: 'POW' },
+      { id: 'shrivelling', mp: 'chosen', hpPerMp: 1 },
+    ],
   },
 ];
 

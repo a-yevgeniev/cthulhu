@@ -260,7 +260,11 @@ client-supplied identity):
   monsters is tracked one at a time. Walter Corbitt ships for The Haunting, transcribed from the
   Ukrainian Quick-Start; Josh Winscott, the degenerates, the ghast and S'sya-H'riss ship for the
   second scenario. Numbers only; cues are paraphrased rather than copied. S'sya-H'riss has the
-  printed 20 HP although CON and SIZ give 11.
+  printed 20 HP although CON and SIZ give 11. A card can write a spell out (`Npc.spells`, text in
+  `spellDetails`) with its cost and a Cast button that takes the MP and rolls the caster's side of
+  an opposed roll (a dice cost such as 1d6 is rolled in the room log first; a caster-chosen cost gets
+  a −/+ picker and shows the damage it buys) — Mind Blast, Cloud
+  Memory, Dominate and Shrivelling for S'sya-H'riss; his other spells are only named.
 - **Keeper's own music.** Beyond the playlist, the Keeper can paste a YouTube link
   (`parseYouTubeId`) to add a track; oEmbed checks it's playable and names it, and it's kept in
   the Keeper's localStorage. The room still only ever receives a video id.

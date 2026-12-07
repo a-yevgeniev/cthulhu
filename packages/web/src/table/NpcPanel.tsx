@@ -76,6 +76,8 @@ function NpcCard({
   const { rollSkill, rollNotation } = useTable();
   const text = t.npcs[npc.id];
   const [secret, setSecret] = useState(false);
+  // MP the Keeper means to pour into each caster-chosen spell, by spell id.
+  const [chosenMp, setChosenMp] = useState<Record<string, number>>({});
   if (!text) return null;
 
   const label = (what: string) => `${text.name} · ${what}`;
@@ -206,11 +208,93 @@ function NpcCard({
         })}
       </div>
 
+      {npc.spells && npc.spells.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <h3 className={`m-0 ${LABEL}`}>{t.table.npcSpells}</h3>
+          {npc.spells.map((spell) => {
+            const detail = text.spellDetails?.[spell.id];
+            if (!detail) return null;
+            const spellName = detail.name;
+            const chosen = spell.mp === 'chosen';
+            // Never more than he has; never below one.
+            const spend = Math.max(1, Math.min(chosenMp[spell.id] ?? 1, vitals.mp));
+            // A rolled cost can't be known ahead, so one MP left is enough to try.
+            const canCast = vitals.mp >= (typeof spell.mp === 'number' ? spell.mp : 1);
+            function cast() {
+              // Paying is the Keeper's to undo with + if the spell is called off; the opposed roll
+              // goes to the room like any other, with the target rolling their own side.
+              const pay = (mp: number) => setVitals((v) => ({ ...v, mp: Math.max(0, v.mp - mp) }));
+              if (typeof spell.mp === 'number') pay(spell.mp);
+              else if (chosen) pay(spend);
+              else rollDice(`${spellName} · ${t.table.npcSpellCost(spell.mp)}`, spell.mp, pay);
+              if (spell.opposed) {
+                const value = npc.characteristics[spell.opposed];
+                if (value !== undefined) roll(`${spellName} (${t.characteristicNames[spell.opposed]})`, value);
+              }
+            }
+            return (
+              <div key={spell.id} className="flex flex-col gap-2 border border-ink-line px-3 py-2.5">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-display text-base text-paper">{detail.name}</span>
+                  <span className="shrink-0 text-xs tabular-nums text-brass">
+                    {chosen ? t.table.npcMpChosen : t.table.npcSpellCost(spell.mp, spell.sanCost)}
+                  </span>
+                </div>
+                <p className="m-0 text-xs leading-relaxed text-paper-dim">{detail.casting}</p>
+                <p className="m-0 text-sm leading-relaxed text-paper">{detail.effect}</p>
+                {chosen && canCast && (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className={LABEL}>{t.table.npcMpToSpend}</span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label={`${t.table.npcMpToSpend} −1`}
+                        disabled={spend <= 1}
+                        onClick={() => setChosenMp((m) => ({ ...m, [spell.id]: spend - 1 }))}
+                        className={`h-11 w-11 text-lg disabled:opacity-40 ${GHOST_BTN}`}
+                      >
+                        −
+                      </button>
+                      <span className="w-8 text-center font-display text-lg tabular-nums text-paper">{spend}</span>
+                      <button
+                        type="button"
+                        aria-label={`${t.table.npcMpToSpend} +1`}
+                        disabled={spend >= vitals.mp}
+                        onClick={() => setChosenMp((m) => ({ ...m, [spell.id]: spend + 1 }))}
+                        className={`h-11 w-11 text-lg disabled:opacity-40 ${GHOST_BTN}`}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={cast}
+                  disabled={!canCast}
+                  className={`min-h-11 px-3 text-xs uppercase tracking-wider disabled:opacity-40 ${GHOST_BTN}`}
+                >
+                  {!canCast
+                    ? t.table.npcNotEnoughMp
+                    : chosen && spell.hpPerMp
+                      ? t.table.npcCastDamage(spend, spend * spell.hpPerMp)
+                      : `${t.table.npcCast}${
+                          spell.opposed && npc.characteristics[spell.opposed] !== undefined
+                            ? ` · ${t.characteristicNames[spell.opposed]} ${npc.characteristics[spell.opposed]}`
+                            : ''
+                        }`}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {(text.spells || text.artifact) && (
         <dl className="flex flex-col gap-1.5 text-sm">
           {text.spells && (
             <div>
-              <dt className={LABEL}>{t.table.npcSpells}</dt>
+              <dt className={LABEL}>{npc.spells?.length ? t.table.npcOtherSpells : t.table.npcSpells}</dt>
               <dd className="m-0 text-paper">{text.spells}</dd>
             </div>
           )}

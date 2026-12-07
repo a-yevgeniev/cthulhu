@@ -223,6 +223,19 @@ export interface Translations {
     npcMove: string;
     npcSanLoss: string;
     npcSpells: string;
+    /** Heading for the spells that are only named, below the ones written out. */
+    npcOtherSpells: string;
+    /** "10 MP · 1d3 SAN" */
+    npcSpellCost: (mp: number | string, san?: string) => string;
+    npcCast: string;
+    /** Why Cast is greyed out. */
+    npcNotEnoughMp: string;
+    /** Cost line of a spell whose MP the caster chooses. */
+    npcMpChosen: string;
+    /** How many MP to put into such a spell. */
+    npcMpToSpend: string;
+    /** Cast button of a spell that deals damage per MP. */
+    npcCastDamage: (mp: number, damage: number) => string;
     npcArtifact: string;
     npcAttack: string;
     npcDamage: string;
@@ -292,7 +305,10 @@ export interface Translations {
       name: string;
       tagline: string;
       rolls: Record<string, string>;
+      /** Spells only named, as one line. */
       spells?: string;
+      /** Spells written out on the card (`Npc.spells`), by id. Paraphrased, not quoted. */
+      spellDetails?: Record<string, { name: string; casting: string; effect: string }>;
       artifact?: string;
       notes: string[];
     }
@@ -795,6 +811,13 @@ export const en: Translations = {
     npcMove: 'Move',
     npcSanLoss: 'Sanity loss',
     npcSpells: 'Spells',
+    npcOtherSpells: 'Other spells',
+    npcSpellCost: (mp, san) => (san ? `${mp} MP · ${san} SAN` : `${mp} MP`),
+    npcCast: 'Cast',
+    npcNotEnoughMp: 'Not enough MP',
+    npcMpChosen: 'MP as chosen · SAN',
+    npcMpToSpend: 'MP to spend',
+    npcCastDamage: (mp, damage) => `Cast · ${mp} MP → ${damage} damage`,
     npcArtifact: 'Magical item',
     npcAttack: 'Attack',
     npcDamage: 'Damage',
@@ -975,7 +998,34 @@ export const en: Translations = {
         listen: 'Listen',
         english: 'Language (English)',
       },
-      spells: 'Mind Blast, Cloud Memory, Mesmerize, Brew Space Mead, Chant of Thoth, Shrivelling, Create Gate',
+      spells: 'Mesmerize, Brew Space Mead, Chant of Thoth, Create Gate',
+      spellDetails: {
+        mindBlast: {
+          name: 'Mind Blast',
+          casting: 'Instant. Also known as Curse of Enfeeblement, Wave of Doom, Abyss of the Mind’s Eye.',
+          effect:
+            'A shockwave against the target’s mind: an opposed POW roll. If the caster wins, the target loses 5 SAN and falls into a bout of temporary insanity. No effect on Mythos beings or on those already insane.',
+        },
+        cloudMemory: {
+          name: 'Cloud Memory',
+          casting: 'Instant. A person the caster can see.',
+          effect:
+            'An opposed POW roll. If the caster wins, the target forgets one particular recent event or a short stretch of time. Cheap and quiet: for covering tracks, keeping an alarm from being raised, wiping a witness.',
+        },
+        dominate: {
+          name: 'Dominate',
+          casting: 'Instant. Also known as Command of the Wizard, The Chant of Possession, Baleful Influence.',
+          effect:
+            'For a specific order rather than dulled wits. An opposed POW roll: if the caster wins, the target obeys for one round and carries out one short action. Cast again each round to keep hold of them for minutes on end.',
+        },
+        shrivelling: {
+          name: 'Shrivelling',
+          casting:
+            'Instant. Also known as Shriving, The Withering Blast of Death, The Black Words. The caster picks how many MP to pour in; the Sanity cost is in the Keeper Rulebook.',
+          effect:
+            'A bolt of black, withering force: 1 HP of damage for every MP spent. Plain hit-point loss, so a big enough blast is a major wound; unlike Wither Limb it takes no limb and no CON.',
+        },
+      },
       notes: [
         'One attack a round.',
         'The bite is venomous: unless the victim gets an Extreme success on a CON roll, they take another 1d8 damage.',
@@ -1359,6 +1409,16 @@ export const uk: Translations = {
     npcMove: 'Переміщення',
     npcSanLoss: 'Втрата глузду',
     npcSpells: 'Заклинання',
+    npcOtherSpells: 'Інші заклинання',
+    npcSpellCost: (mp, san) => {
+      const uk = (dice: number | string) => String(dice).replace(/d/g, 'к');
+      return san ? `${uk(mp)} ОМ · ${uk(san)} Глузду` : `${uk(mp)} ОМ`;
+    },
+    npcCast: 'Сотворити',
+    npcNotEnoughMp: 'Замало очок магії',
+    npcMpChosen: 'ОМ на вибір · Глузд',
+    npcMpToSpend: 'Скільки ОМ',
+    npcCastDamage: (mp, damage) => `Сотворити · ${mp} ОМ → ${damage} шкоди`,
     npcArtifact: 'Магічний предмет',
     npcAttack: 'Атака',
     npcDamage: 'Шкода',
@@ -1539,7 +1599,34 @@ export const uk: Translations = {
         listen: 'Слух',
         english: 'Мова (англійська)',
       },
-      spells: '«Вибух розуму», «Затуманена пам’ять», «Гіпнозування жертви», «Космічна настоянка», «Наспів Тота», «Руйнування», «Створення воріт»',
+      spells: '«Гіпнозування жертви», «Космічна настоянка», «Наспів Тота», «Створення воріт»',
+      spellDetails: {
+        mindBlast: {
+          name: '«Вибух розуму»',
+          casting: 'Миттєво. Інші назви: «Прокляття знесилення», «Хвиля приреченості», «Безодня внутрішнього ока».',
+          effect:
+            'Ударна хвиля по свідомості цілі: протиставлений кидок ВОЛ. Якщо заклинач перемагає, ціль втрачає 5 Глузду й зазнає нападу тимчасового божевілля. Не діє на істот Міфів і на тих, хто вже збожеволів.',
+        },
+        cloudMemory: {
+          name: '«Затуманена пам’ять»',
+          casting: 'Миттєво. Людина, яку заклинач бачить.',
+          effect:
+            'Протиставлений кидок ВОЛ. Якщо заклинач перемагає, ціль забуває одну недавню подію або короткий проміжок часу. Дешеве й тихе: замести сліди, не дати здійняти тривогу, стерти свідка.',
+        },
+        dominate: {
+          name: '«Домінування»',
+          casting: 'Миттєво. Інші назви: «Наказ чарівника», «Наспів одержимості», «Згубний вплив».',
+          effect:
+            'Для конкретного наказу, а не лише приспаної пильності. Протиставлений кидок ВОЛ: якщо заклинач перемагає, ціль на один раунд підкоряється й виконує одну коротку дію. Сотворюючи щораунду знову, можна тримати її під владою кілька хвилин поспіль.',
+        },
+        shrivelling: {
+          name: '«Руйнування»',
+          casting:
+            'Миттєво. Інші назви: «Висушування», «Смертельний подих в’янення», «Чорні слова». Заклинач сам вирішує, скільки ОМ вкласти; вартість у Глузді — у Книзі Вартового.',
+          effect:
+            'Удар чорної, висушувальної сили: 1 очко здоров’я шкоди за кожне витрачене ОМ. Це звичайна втрата очок здоров’я, тож досить сильний удар — серйозна рана; на відміну від «Висихання кінцівки», не забирає ні кінцівки, ні СТА.',
+        },
+      },
       notes: [
         'Одна атака за раунд.',
         'Укус отруйний: якщо жертва не здобуде екстремального успіху в кидку на СТА, вона зазнає ще 1к8 пошкоджень.',
