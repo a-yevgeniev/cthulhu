@@ -219,7 +219,9 @@ client-supplied identity):
   `table/handouts.ts`) travel as an id only. The Keeper can also **upload their own**: shrunk
   client-side, kept in the Keeper's IndexedDB, and sent to the room only while shown (never
   stored ahead of time on the server; JPEG/PNG/WebP only, SVG refused). Wire format is one
-  step per message (`show` / `hide` / `clear`).
+  step per message (`show` / `hide` / `clear`). Anyone can tap a shown handout (or Enlarge) to
+  open it full screen (`table/ImageViewer.tsx`): pinch / wheel / double-tap to zoom up to 6×, drag
+  to pan, +/− buttons too; it closes by itself if the Keeper hides that handout.
 - **Rejoin after a reload or dropped connection** (`room:resume`). Entering a room returns a
   secret token; the client stores `{ roomCode, playerId, token }` and presents it on every
   socket connect, so a reload — or a phone waking up — puts the player back as the same

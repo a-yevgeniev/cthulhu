@@ -252,6 +252,10 @@ export interface Translations {
     handoutShow: string;
     handoutHide: string;
     handoutHideAll: string;
+    handoutEnlarge: string;
+    viewerZoomIn: string;
+    viewerZoomOut: string;
+    viewerFit: string;
     handoutOnDisplay: string;
     handoutBelow: string;
     handoutAdd: string;
@@ -790,6 +794,10 @@ export const en: Translations = {
     handoutShow: 'Show to players',
     handoutHide: 'Hide',
     handoutHideAll: 'Hide all',
+    handoutEnlarge: 'Enlarge',
+    viewerZoomIn: 'Zoom in',
+    viewerZoomOut: 'Zoom out',
+    viewerFit: 'Fit to screen',
     handoutOnDisplay: 'On display',
     handoutBelow: 'Handout shown below ↓',
     handoutAdd: 'Add image',
@@ -1320,6 +1328,10 @@ export const uk: Translations = {
     handoutShow: 'Показати гравцям',
     handoutHide: 'Сховати',
     handoutHideAll: 'Сховати все',
+    handoutEnlarge: 'Збільшити',
+    viewerZoomIn: 'Наблизити',
+    viewerZoomOut: 'Віддалити',
+    viewerFit: 'Вмістити на екран',
     handoutOnDisplay: 'Показано',
     handoutBelow: 'Матеріал показано нижче ↓',
     handoutAdd: 'Додати зображення',

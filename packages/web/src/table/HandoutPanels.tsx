@@ -11,6 +11,7 @@ import {
   titleFromFileName,
   type UploadedHandout,
 } from './handoutUploads';
+import ImageViewer from './ImageViewer';
 import Section from './Section';
 import { GHOST_BTN, LABEL } from './styles';
 
@@ -49,6 +50,8 @@ export function HandoutCue() {
 export function HandoutDisplay() {
   const { t } = useLocale();
   const { handouts, isKeeper, changeHandouts } = useTable();
+  const [zoomedId, setZoomedId] = useState<string | null>(null);
+  const setZoomed = (image: { id: string }) => setZoomedId(image.id);
   // An id this app doesn't know (say, a newer handout than this build) just shows nothing.
   const images = handouts.flatMap((h) => {
     if (h.upload) return [{ id: h.id, src: h.upload.dataUrl, alt: h.upload.title, credit: undefined }];
@@ -56,6 +59,8 @@ export function HandoutDisplay() {
     return bundled ? [{ id: h.id, src: bundled.src, alt: t.handouts[bundled.id]?.alt ?? '', credit: bundled.credit }] : [];
   });
   if (images.length === 0) return null;
+  // Looked up each render, so the viewer closes by itself when the Keeper hides that handout.
+  const zoomed = images.find((i) => i.id === zoomedId);
 
   return (
     // The room page is a phone-width column; on a wider screen the display breaks out of it
@@ -78,21 +83,39 @@ export function HandoutDisplay() {
           <figure key={image.id} className="m-0 flex flex-col gap-3 border border-brass/60 bg-ink-raised px-4 py-3">
             <div className="flex items-center justify-between gap-3">
               <span className={LABEL}>{t.table.handoutShownLabel}</span>
-              {isKeeper && (
+              <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={() => changeHandouts({ type: 'hide', id: image.id })}
+                  onClick={() => setZoomed(image)}
                   className={`min-h-11 px-3 py-1 text-[11px] uppercase tracking-wider ${GHOST_BTN}`}
                 >
-                  {t.table.handoutHide}
+                  {t.table.handoutEnlarge}
                 </button>
-              )}
+                {isKeeper && (
+                  <button
+                    type="button"
+                    onClick={() => changeHandouts({ type: 'hide', id: image.id })}
+                    className={`min-h-11 px-3 py-1 text-[11px] uppercase tracking-wider ${GHOST_BTN}`}
+                  >
+                    {t.table.handoutHide}
+                  </button>
+                )}
+              </div>
             </div>
-            <img src={image.src} alt={image.alt} className="mx-auto h-auto max-h-[85vh] w-auto max-w-full object-contain" />
+            {/* The picture itself opens the viewer too — it's the obvious thing to tap. */}
+            <button
+              type="button"
+              onClick={() => setZoomed(image)}
+              aria-label={`${t.table.handoutEnlarge}: ${image.alt}`}
+              className="mx-auto block cursor-zoom-in"
+            >
+              <img src={image.src} alt={image.alt} className="h-auto max-h-[85vh] w-auto max-w-full object-contain" />
+            </button>
             {image.credit && <figcaption className="text-center text-[10px] text-paper-dim">{image.credit}</figcaption>}
           </figure>
         ))}
       </div>
+      {zoomed && <ImageViewer src={zoomed.src} alt={zoomed.alt} onClose={() => setZoomedId(null)} />}
     </section>
   );
 }
