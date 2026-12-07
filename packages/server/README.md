@@ -62,6 +62,13 @@ production). `COC7_CORS_ORIGIN` restricts which origin may connect — set in `f
   room, and broadcasts `music:state` to everyone; it also rides along in the create/join
   responses so late joiners start in step. No audio ever touches the server — each client plays
   the video through YouTube's embedded player.
+- `sheet:set` — a player (never the Keeper) shares their investigator's numbers: characteristics,
+  current HP/MP/SAN/Luck, Sanity lost this session, skills and weapons (no notes or inventory).
+  Only for their own seat, as the socket identifies it. The server rebuilds it field by field
+  (bounded text, numbers clamped to 0-999, at most 150 skills and 20 weapons), keeps it in memory
+  only, and sends it to the Keeper alone as `sheet:update`; a Keeper's resume answer carries all
+  of them as `sheets`. Clients send it on every (re)entry and shortly after each change, so a
+  restart loses nothing for long.
 - `handout:set` — the Keeper alone chooses which images the whole table sees, up to six at once.
   One step per message: `show` an image, `hide` one by id, or `clear` them all. An image is either
   one of the web app's bundled handouts, by slug id, or one the Keeper uploaded: a

@@ -3,6 +3,7 @@ import {
   createBlankInvestigator,
   createPregenInvestigator,
   makeId,
+  withStartingLuck,
   type Investigator,
   type PregenTemplate,
 } from './character';
@@ -15,7 +16,7 @@ function loadCharacters(): Investigator[] {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.map(withStartingLuck) : [];
   } catch {
     return [];
   }
@@ -73,11 +74,14 @@ export function CharacterProvider({ children }: { children: ReactNode }) {
         ) {
           return t.characters.notAValidFile;
         }
-        const imported: Investigator = {
+        const file = parsed as Partial<Investigator>;
+        const imported: Investigator = withStartingLuck({
           ...createBlankInvestigator(t.skills),
-          ...(parsed as Investigator),
+          ...(file as Investigator),
+          // An older file has no starting Luck; the blank's 0 mustn't stand in for it.
+          startingLuck: file.startingLuck as number,
           id: makeId(),
-        };
+        });
         setCharacters((prev) => [imported, ...prev]);
         return null;
       },

@@ -97,6 +97,7 @@ export interface Translations {
     sanLossPlaceholder: string;
     check: string;
     startingSan: (n: number) => string;
+    startingLuck: (n: number) => string;
     lostThisSession: (n: number) => string;
     setStartingToCurrent: string;
     resetSession: string;
@@ -137,8 +138,6 @@ export interface Translations {
     title: string;
     createRoom: string;
     joinRoom: string;
-    yourName: string;
-    namePlaceholder: string;
     roomCode: string;
     roomCodePlaceholder: string;
     create: string;
@@ -146,6 +145,8 @@ export interface Translations {
     connecting: string;
     roomLabel: string;
     keeperBadge: string;
+    /** A table roll typed without a name, e.g. "Skill 50". */
+    unnamedSkillRoll: (skill: number) => string;
     players: string;
     leaveRoom: string;
     composerLabel: string;
@@ -162,7 +163,11 @@ export interface Translations {
     promptChoose: string;
     requestSent: (playerName: string, skillLabel: string) => string;
     playerAway: string;
-    hintName: string;
+    /** Keeper's view of a player who hasn't sent their investigator yet (or an older app). */
+    sheetPending: string;
+    sheetAge: (age: number) => string;
+    /** Sanity lost this session, and the loss at which indefinite insanity sets in. */
+    sheetSanLost: (lost: number, threshold: number) => string;
     hintInvestigator: string;
     notationInvalid: string;
     secretOnce: string;
@@ -503,6 +508,7 @@ export const en: Translations = {
     sanLossPlaceholder: '1/1d6',
     check: 'Check',
     startingSan: (n) => `Starting SAN ${n}`,
+    startingLuck: (n) => `Starting Luck ${n}`,
     lostThisSession: (n) => `Lost this session: ${n}`,
     setStartingToCurrent: 'Set starting = current',
     resetSession: 'Reset session',
@@ -678,8 +684,6 @@ export const en: Translations = {
     title: 'Table',
     createRoom: 'Create a room',
     joinRoom: 'Join a room',
-    yourName: 'Your name',
-    namePlaceholder: 'Name',
     roomCode: 'Room code',
     roomCodePlaceholder: 'ABCDE',
     create: 'Create',
@@ -687,6 +691,7 @@ export const en: Translations = {
     connecting: 'Connecting…',
     roomLabel: 'Room',
     keeperBadge: 'Keeper',
+    unnamedSkillRoll: (skill) => `Skill ${skill}`,
     players: 'Players',
     leaveRoom: 'Leave room',
     composerLabel: 'Roll',
@@ -703,7 +708,9 @@ export const en: Translations = {
     promptChoose: 'Choose skill',
     requestSent: (playerName, skillLabel) => `Asked ${playerName} for ${skillLabel}.`,
     playerAway: 'away',
-    hintName: 'Enter your name to create a room.',
+    sheetPending: 'Waiting for this player’s investigator…',
+    sheetAge: (age) => `age ${age}`,
+    sheetSanLost: (lost, threshold) => `SAN lost this session: ${lost} · indefinite insanity at ${threshold}`,
     hintInvestigator: 'Choose an investigator to join.',
     notationInvalid: 'Not a dice formula. Try 1d6+2 or 2d10.',
     secretOnce: 'next roll only',
@@ -1038,6 +1045,7 @@ export const uk: Translations = {
     sanLossPlaceholder: '1/1d6',
     check: 'Перевірити',
     startingSan: (n) => `Початковий глузд ${n}`,
+    startingLuck: (n) => `Початковий талан ${n}`,
     lostThisSession: (n) => `Втрачено за сесію: ${n}`,
     setStartingToCurrent: 'Початковий = поточний',
     resetSession: 'Скинути сесію',
@@ -1212,8 +1220,6 @@ export const uk: Translations = {
     title: 'Стіл',
     createRoom: 'Створити кімнату',
     joinRoom: 'Приєднатися до кімнати',
-    yourName: "Ваше ім'я",
-    namePlaceholder: "Ім'я",
     roomCode: 'Код кімнати',
     roomCodePlaceholder: 'ABCDE',
     create: 'Створити',
@@ -1221,6 +1227,7 @@ export const uk: Translations = {
     connecting: "З'єднання…",
     roomLabel: 'Кімната',
     keeperBadge: 'Вартовий',
+    unnamedSkillRoll: (skill) => `Навичка ${skill}`,
     players: 'Гравці',
     leaveRoom: 'Покинути кімнату',
     composerLabel: 'Кидок',
@@ -1237,7 +1244,9 @@ export const uk: Translations = {
     promptChoose: 'Обрати навичку',
     requestSent: (playerName, skillLabel) => `${playerName}: запит на «${skillLabel}» надіслано.`,
     playerAway: 'не в мережі',
-    hintName: "Введіть ім'я, щоб створити кімнату.",
+    sheetPending: 'Чекаємо на слідчого цього гравця…',
+    sheetAge: (age) => `${age} р.`,
+    sheetSanLost: (lost, threshold) => `Втрачено Глузду за сесію: ${lost} · тривале божевілля від ${threshold}`,
     hintInvestigator: 'Оберіть персонажа, щоб приєднатися.',
     notationInvalid: 'Це не формула кубиків. Спробуйте 1d6+2 або 2d10.',
     secretOnce: 'лише наступний кидок',

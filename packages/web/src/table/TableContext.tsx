@@ -17,8 +17,13 @@ import {
   type ShownHandout,
   type SetHandoutAck,
   type SetMusicAck,
+  type SetSheetAck,
+  type SharedSheet,
+  type SheetUpdate,
   type TakenCharactersResponse,
 } from 'coc7-protocol';
+import { useCharacters } from '../CharacterContext';
+import { toSharedSheet } from '../character';
 import type { Difficulty } from 'coc7-engine';
 import {
   clearSession,
@@ -70,6 +75,11 @@ interface TableState {
   /** The last attempt to get back into a room was refused: the join form explains why it's
    * showing, and offers the code again if only the seat was lost. */
   resumeFailed: { reason: SeatLossReason; roomCode: string } | null;
+  /** Keeper only: each player's investigator, by player id, as their device last sent it. */
+  sheets: Record<string, SharedSheet>;
+  /** Goes up every time the server lets this device into a room, so the player's sheet is sent
+   * again after each (re)entry: the server keeps sheets in memory only. */
+  entries: number;
 }
 
 interface TableContextValue extends TableState {
@@ -126,7 +136,13 @@ const initialState: TableState = {
   resumeCode: null,
   reconnecting: false,
   resumeFailed: null,
+  sheets: {},
+  entries: 0,
 };
+
+/** How long a player's sheet waits after a change before it's sent: tapping − five times sends
+ * one update, not five. */
+const SHEET_SEND_DELAY_MS = 400;
 
 /** The same step the server applies, so the Keeper's own screen and everyone else's agree. */
 function applyHandoutChange(shown: ShownHandout[], change: HandoutChange): ShownHandout[] {
@@ -196,6 +212,8 @@ export function TableProvider({ children }: { children: ReactNode }) {
       music: res.music,
       scenario: res.scenario,
       handouts: res.handout.shown,
+      sheets: res.sheets ?? {},
+      entries: s.entries + 1,
     }));
   }
 
@@ -247,6 +265,9 @@ export function TableProvider({ children }: { children: ReactNode }) {
     });
     socket.on(SOCKET_EVENTS.handoutChange, (change: HandoutChange) => {
       setState((s) => ({ ...s, handouts: applyHandoutChange(s.handouts, change) }));
+    });
+    socket.on(SOCKET_EVENTS.sheetUpdate, ({ playerId, sheet }: SheetUpdate) => {
+      setState((s) => ({ ...s, sheets: { ...s.sheets, [playerId]: sheet } }));
     });
     socket.on('connect_error', () => {
       // In a room (or on the way back into one) the connection is simply being retried — keep the
@@ -426,6 +447,24 @@ export function TableProvider({ children }: { children: ReactNode }) {
     },
     [state.roomCode, state.playerId],
   );
+
+  // A player keeps the Keeper's copy of their investigator current: sent on entering the room
+  // (every time, reconnections included) and again, shortly after, whenever it changes here.
+  const { characters } = useCharacters();
+  const playing =
+    state.status === 'connected' && !state.isKeeper && !state.reconnecting
+      ? characters.find((c) => c.id === state.selectedCharacterId)
+      : undefined;
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setTimeout(
+      () => guardedEmit<SetSheetAck>(SOCKET_EVENTS.sheetSet, { sheet: toSharedSheet(playing) }),
+      SHEET_SEND_DELAY_MS,
+    );
+    return () => window.clearTimeout(timer);
+    // guardedEmit reads roomCode/playerId, which only change along with `entries`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, state.entries]);
 
   const dismissPrompt = useCallback(() => setState((s) => ({ ...s, prompt: null })), []);
   const clearError = useCallback(() => setState((s) => ({ ...s, error: null })), []);

@@ -13,6 +13,7 @@ import EldritchMark from '../EldritchMark';
 import MusicPanel from './MusicPanel';
 import MyRooms from './MyRooms';
 import NpcPanel from './NpcPanel';
+import InvestigatorsPanel from './InvestigatorsPanel';
 import RollPicker, { CHAR_KEYS, type PickerRequest } from './RollPicker';
 import ResourceTracker from '../ResourceTracker';
 import Section from './Section';
@@ -21,11 +22,19 @@ import { SCENARIO_IDS, isScenarioId, type ScenarioId } from './scenarios';
 import {
   inviteCodeFromUrl,
   inviteUrl,
-  rememberName,
   rememberScenario,
-  rememberedName,
   rememberedScenario,
 } from './session';
+
+/** What the server stores as the Keeper's name — it requires one. Nobody reads it: the room shows
+ * the Keeper as `t.table.keeperBadge` in each viewer's language (see `displayName`). */
+const KEEPER_NAME = 'Keeper';
+
+/** A player's name as shown in the room; the Keeper is always just "Keeper", including rooms
+ * made before the Keeper stopped giving a name. */
+function displayName(p: { name: string; isKeeper: boolean } | undefined, fallback: string, t: ReturnType<typeof useLocale>['t']): string {
+  return p?.isKeeper ? t.table.keeperBadge : fallback;
+}
 import { BRASS_BTN, FIELD, GHOST_BTN, LABEL } from './styles';
 
 /** Enter in a text field does what the form's main button does. */
@@ -47,7 +56,6 @@ function ConnectForm() {
   // does having just been refused a lost seat in a room that is still there.
   const [startCode] = useState(() => (resumeFailed?.reason === 'seatLost' ? resumeFailed.roomCode : inviteCodeFromUrl()));
   const [mode, setMode] = useState<'create' | 'join'>(startCode ? 'join' : 'create');
-  const [name, setName] = useState(rememberedName);
   const [roomCode, setRoomCode] = useState(startCode ?? '');
   // The Haunting is the default scenario; '' is a free table. Remembered between visits.
   const [scenario, setScenario] = useState<ScenarioId | ''>(() => {
@@ -115,22 +123,21 @@ function ConnectForm() {
   }
 
   // Players always come as an investigator, whose name is the player's name — there's nothing to
-  // type, and no playing as a guest. The Keeper plays no investigator and just gives a name.
+  // type, and no playing as a guest. The Keeper plays no investigator and gives no name: the room
+  // shows them as "Keeper" in each viewer's own language.
   const selectedCharacter = characters.find((c) => c.id === selectedCharacterId);
   const selectedKey = selectedCharacter ? (selectedCharacter.pregenKey ?? selectedCharacter.id) : null;
   const selectedTaken = selectedKey !== null && taken.includes(selectedKey);
   const characterName = selectedCharacter ? selectedCharacter.name.trim() || t.characters.unnamed : '';
   const noChoices = characters.length === 0 && readyMade.length === 0;
 
-  const canSubmit =
-    mode === 'create' ? name.trim() !== '' : roomCode.trim() !== '' && selectedKey !== null && !selectedTaken;
+  const canSubmit = mode === 'create' || (roomCode.trim() !== '' && selectedKey !== null && !selectedTaken);
 
   function submit() {
     if (!canSubmit) return;
     if (mode === 'create') {
-      rememberName(name.trim());
       rememberScenario(scenario);
-      createRoom(name.trim(), scenario || undefined);
+      createRoom(KEEPER_NAME, scenario || undefined);
     } else if (selectedKey) {
       joinRoom(roomCode.trim(), characterName, selectedKey);
     }
@@ -140,9 +147,7 @@ function ConnectForm() {
   const disabledHint =
     connecting || canSubmit
       ? null
-      : mode === 'create'
-        ? t.table.hintName
-        : room?.status === 'found' && selectedKey === null
+      : room?.status === 'found' && selectedKey === null
           ? t.table.hintInvestigator
           : null;
 
@@ -254,23 +259,6 @@ function ConnectForm() {
         ))}
 
       {mode === 'create' && (
-        <label className="flex flex-col gap-1.5">
-          <span className={LABEL}>{t.table.yourName}</span>
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              clearError();
-            }}
-            placeholder={t.table.namePlaceholder}
-            onKeyDown={onEnter(submit)}
-            className={`${FIELD} px-4 py-3 text-lg`}
-          />
-        </label>
-      )}
-
-      {mode === 'create' && (
         <div className="flex flex-col gap-1.5">
           <span className={LABEL}>{t.table.scenarioLabel}</span>
           {/* Stacked: scenario names are too long to share a row on a phone. */}
@@ -308,6 +296,12 @@ function ConnectForm() {
 }
 
 function EntryRow({ entry, t }: { entry: LedgerEntry; t: ReturnType<typeof useLocale>['t'] }) {
+  const { players } = useTable();
+  const roller = displayName(
+    players.find((p) => p.id === entry.playerId),
+    entry.playerName,
+    t,
+  );
   const time = new Date(entry.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
   let body: React.ReactNode;
@@ -330,7 +324,15 @@ function EntryRow({ entry, t }: { entry: LedgerEntry; t: ReturnType<typeof useLo
         <Die value={skillResult.roll} sides={100} spinKey={0} size="sm" />
         {skillResult.level === 'fumble' && <EldritchMark size={20} className="shrink-0 text-oxblood" />}
         <div>
-          <div className="text-sm text-paper">{entry.kind === 'sanity' ? t.sheet.sanityCheck : entry.label}</div>
+          <div className="text-sm text-paper">
+            {entry.kind === 'sanity'
+              ? t.sheet.sanityCheck
+              : // A roll sent without a name gets the server's English stand-in, "skill 50";
+                // show that in the viewer's language instead (older entries included).
+                entry.label === `skill ${skillResult.skill}`
+                ? t.table.unnamedSkillRoll(skillResult.skill)
+                : entry.label}
+          </div>
           <div className={`text-[10px] font-semibold uppercase tracking-wider ${style.textClass}`}>
             {style.label}
           </div>
@@ -350,7 +352,7 @@ function EntryRow({ entry, t }: { entry: LedgerEntry; t: ReturnType<typeof useLo
   return (
     <div className="log-row-in flex flex-col gap-2 border-b border-ink-line/60 py-3">
       <div className="flex items-center justify-between text-[11px] text-paper-dim">
-        <span>{entry.playerName}</span>
+        <span>{roller}</span>
         <span>
           {time}
           {entry.secret && <span className="ml-2 text-brass">{t.table.secret}</span>}
@@ -395,6 +397,7 @@ function Vitals() {
       <ResourceTracker
         label={t.sheet.luck}
         current={character.currentLuck}
+        of={character.startingLuck || undefined}
         onChange={(next) => updateCharacter(id, (c) => ({ ...c, currentLuck: clamp(next, Infinity) }))}
         onRoll={() => rollSkill({ skill: character.currentLuck, label: t.sheet.luck })}
         rollLabel={t.sheet.roll}
@@ -402,7 +405,8 @@ function Vitals() {
       <ResourceTracker
         label={t.sheet.san}
         current={character.currentSan}
-        max={maxSan}
+        // Shown against what the investigator started with; still capped at 99 − Mythos.
+        of={character.startingSan || undefined}
         onChange={(next) => updateCharacter(id, (c) => ({ ...c, currentSan: clamp(next, maxSan) }))}
         onRoll={() => rollSkill({ skill: character.currentSan, label: t.sheet.san })}
         rollLabel={t.sheet.roll}
@@ -983,8 +987,11 @@ function RoomView() {
                   key={p.id}
                   className={`border px-3 py-1 text-xs ${p.connected ? 'border-ink-line text-paper' : 'border-ink-line text-paper-dim opacity-50'}`}
                 >
-                  {p.name}
-                  {p.isKeeper && <span className="ml-1.5 text-[10px] uppercase text-brass">{t.table.keeperBadge}</span>}
+                  {p.isKeeper ? (
+                    <span className="text-[10px] uppercase text-brass">{t.table.keeperBadge}</span>
+                  ) : (
+                    p.name
+                  )}
                 </span>
               ))}
             </div>
@@ -997,6 +1004,7 @@ function RoomView() {
 
         {isKeeper && (
           <div className="flex flex-col gap-6">
+            <InvestigatorsPanel />
             <KeeperRequestPanel />
             <NpcPanel />
             <HandoutLibrary />

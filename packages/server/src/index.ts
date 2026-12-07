@@ -28,6 +28,10 @@ import {
   type SetHandoutRequest,
   type SetMusicAck,
   type SetMusicRequest,
+  type SetSheetAck,
+  type SetSheetRequest,
+  type SharedSheet,
+  type SheetUpdate,
   type SkillRollRequest,
   type TakenCharactersRequest,
   type TakenCharactersResponse,
@@ -47,6 +51,7 @@ import {
   playersList,
   reconnectPlayer,
   removePlayerSocket,
+  sheetsOf,
   takenCharacterKeys,
   tokenMatches,
   type LiveRoom,
@@ -82,8 +87,12 @@ interface SocketData {
   playerId: string;
 }
 
+/** Who this socket is in a room, or undefined if it hasn't entered one. Socket.IO starts every
+ * socket with `data = {}`, so an empty object must not pass for a seat (a status check's socket
+ * disconnecting used to look up a room with an undefined code, and SQLite threw). */
 function socketData(socket: Socket): SocketData | undefined {
-  return socket.data as SocketData | undefined;
+  const data = socket.data as Partial<SocketData> | undefined;
+  return typeof data?.roomCode === 'string' && typeof data.playerId === 'string' ? (data as SocketData) : undefined;
 }
 
 /** Socket.IO omits the ack argument entirely when the caller doesn't request one — calling an
@@ -165,6 +174,67 @@ function sanitizeMusic(raw: unknown): MusicState | null {
     title: typeof m.title === 'string' ? m.title.trim().slice(0, MAX_TITLE_LENGTH) : '',
     playing: m.playing === true,
     volume: Math.min(100, Math.max(0, Math.round(volume))),
+  };
+}
+
+const MAX_SHEET_SKILLS = 150;
+const MAX_SHEET_WEAPONS = 20;
+const SKILL_KEY = /^[A-Za-z0-9_-]{1,48}$/;
+
+const sheetText = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+/** A whole number in a sane range; anything else becomes 0. */
+const sheetNumber = (v: unknown, max = 999) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(max, Math.max(0, Math.round(n))) : 0;
+};
+
+/** A player's sheet goes to the Keeper's screen, so it's rebuilt field by field like any other
+ * client input: known fields only, bounded text, clamped numbers, capped lists. Null if it isn't
+ * a sheet at all. */
+function sanitizeSheet(raw: unknown): SharedSheet | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const s = raw as Record<string, unknown>;
+  const chars = (s.characteristics && typeof s.characteristics === 'object' ? s.characteristics : {}) as Record<
+    string,
+    unknown
+  >;
+  const skills = Array.isArray(s.skills) ? s.skills.slice(0, MAX_SHEET_SKILLS) : [];
+  const weapons = Array.isArray(s.weapons) ? s.weapons.slice(0, MAX_SHEET_WEAPONS) : [];
+  return {
+    name: sheetText(s.name, 80),
+    occupation: sheetText(s.occupation, 80),
+    age: sheetNumber(s.age, 200),
+    characteristics: {
+      STR: sheetNumber(chars.STR),
+      CON: sheetNumber(chars.CON),
+      SIZ: sheetNumber(chars.SIZ),
+      DEX: sheetNumber(chars.DEX),
+      APP: sheetNumber(chars.APP),
+      INT: sheetNumber(chars.INT),
+      POW: sheetNumber(chars.POW),
+      EDU: sheetNumber(chars.EDU),
+    },
+    currentHp: sheetNumber(s.currentHp),
+    currentMp: sheetNumber(s.currentMp),
+    currentSan: sheetNumber(s.currentSan),
+    currentLuck: sheetNumber(s.currentLuck),
+    startingLuck: sheetNumber(s.startingLuck),
+    startingSan: sheetNumber(s.startingSan),
+    sanLostThisSession: sheetNumber(s.sanLostThisSession),
+    skills: skills.flatMap((raw) => {
+      if (!raw || typeof raw !== 'object') return [];
+      const sk = raw as Record<string, unknown>;
+      const name = sheetText(sk.name, 60);
+      const key = typeof sk.key === 'string' && SKILL_KEY.test(sk.key) ? sk.key : undefined;
+      if (!name && !key) return [];
+      return [{ ...(key ? { key } : {}), name, value: sheetNumber(sk.value) }];
+    }),
+    weapons: weapons.flatMap((raw) => {
+      if (!raw || typeof raw !== 'object') return [];
+      const w = raw as Record<string, unknown>;
+      const name = sheetText(w.name, 60);
+      return name ? [{ name, skill: sheetText(w.skill, 60), damage: sheetText(w.damage, 40) }] : [];
+    }),
   };
 }
 
@@ -355,6 +425,7 @@ io.on('connection', (socket: Socket) => {
       music: room.music,
       scenario: room.scenario,
       handout: room.handout,
+      ...(player.isKeeper ? { sheets: sheetsOf(room) } : {}),
     });
     broadcastPlayers(room);
   });
@@ -392,6 +463,35 @@ io.on('connection', (socket: Socket) => {
     }
     persistRoom(room);
     io.to(room.code).emit(SOCKET_EVENTS.handoutChange, change);
+    ack({ ok: true });
+  });
+
+  // A player's investigator, for the Keeper. Only a player can send one, only for their own seat
+  // (the socket says who they are, not the payload), and only the Keeper receives it.
+  socket.on(SOCKET_EVENTS.sheetSet, (payload: SetSheetRequest, ackArg: unknown) => {
+    const ack = safeAck<SetSheetAck>(ackArg);
+    const data = socketData(socket);
+    const room = data && getRoom(data.roomCode);
+    if (!data || !room || data.playerId !== payload?.playerId || data.roomCode !== payload?.roomCode) {
+      ack({ ok: false, error: 'Not connected to this room.' });
+      return;
+    }
+    const player = room.players.get(data.playerId);
+    if (!player || player.isKeeper) {
+      ack({ ok: false, error: 'Only a player can share an investigator.' });
+      return;
+    }
+    const sheet = sanitizeSheet(payload.sheet);
+    if (!sheet) {
+      ack({ ok: false, error: 'Invalid investigator.' });
+      return;
+    }
+    room.sheets.set(player.id, sheet);
+    const keeper = keeperOf(room);
+    const keeperSocket = keeper && room.sockets.get(keeper.id);
+    if (keeperSocket) {
+      io.to(keeperSocket).emit(SOCKET_EVENTS.sheetUpdate, { playerId: player.id, sheet } satisfies SheetUpdate);
+    }
     ack({ ok: true });
   });
 

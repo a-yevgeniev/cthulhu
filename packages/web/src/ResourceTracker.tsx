@@ -7,11 +7,15 @@ function clamp(n: number, min: number, max: number): number {
 
 /** A current/max counter with − and + buttons — HP, MP, SAN, Luck. Shared by the character sheet
  * and the Table room, so both show and change the same numbers the same way. With `onRoll` it
- * also carries a Roll button: a d100 against the current number (a Luck roll, a Sanity roll). */
+ * also carries a Roll button: a d100 against the current number (a Luck roll, a Sanity roll).
+ *
+ * `max` caps the counter; `of` is the number shown after the slash when that isn't the cap (SAN
+ * and Luck show what the investigator started with, while SAN is still capped at 99 − Mythos). */
 export default function ResourceTracker({
   label,
   current,
   max,
+  of,
   onChange,
   onRoll,
   rollLabel,
@@ -19,6 +23,7 @@ export default function ResourceTracker({
   label: string;
   current: number;
   max?: number;
+  of?: number;
   onChange: (next: number) => void;
   onRoll?: () => void;
   rollLabel?: string;
@@ -37,7 +42,7 @@ export default function ResourceTracker({
         </button>
         <span className="w-12 text-center font-display text-lg tabular-nums text-paper">
           {current}
-          {max !== undefined && <span className="text-xs text-paper-dim">/{max}</span>}
+          {(of ?? max) !== undefined && <span className="text-xs text-paper-dim">/{of ?? max}</span>}
         </span>
         <button
           type="button"

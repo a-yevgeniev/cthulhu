@@ -1,5 +1,5 @@
 /** Small helpers that make getting into a Table room quick: an invite link a player can just
- * tap, and the last name / scenario remembered on this device. */
+ * tap, and the last scenario remembered on this device. */
 
 // The server's codes are 5 characters from an unambiguous alphabet; accept a little slack so a
 // future change to the length doesn't silently break old links.
@@ -21,7 +21,6 @@ export function inviteUrl(code: string): string {
   return url.toString();
 }
 
-const NAME_KEY = 'coc7-table-name';
 const SCENARIO_KEY = 'coc7-table-scenario';
 
 /** localStorage can be missing or throw (private windows, blocked site data), and none of this
@@ -42,8 +41,6 @@ function write(key: string, value: string): void {
   }
 }
 
-export const rememberedName = () => read(NAME_KEY) ?? '';
-export const rememberName = (name: string) => write(NAME_KEY, name);
 
 /** Where this device last was in a room, so a reload (or a phone coming back from sleep) puts the
  * player back in it as the same person instead of at the join form. `token` is the secret the

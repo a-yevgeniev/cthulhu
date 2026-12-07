@@ -131,7 +131,10 @@ Delivered as `packages/web/src/character.ts` + `CharacterContext`/`CharacterList
 Shipped:
 - Characteristics editable; HP/MP/Build/Damage Bonus/MOV recomputed live via `derivedStats()`.
 - HP/MP/SAN/Luck trackers with +/- steppers, clamped to their maxima (SAN's max is
-  `maxSanity(cthulhuMythosSkill)`).
+  `maxSanity(cthulhuMythosSkill)`). SAN and Luck are *shown* against the starting values
+  (`startingSan`, `startingLuck`; "Set starting = current" sets both), not against the cap —
+  the same on the room screen and the Keeper's card. Investigators saved before `startingLuck`
+  existed take their current Luck as it (`withStartingLuck`).
 - **Sanity Check is the one truly auto-tracked resource**: enter a loss expression (e.g.
   `1/1d6`), tap Check, and `sanityCheck()`'s result is applied straight to current SAN and the
   session-loss counter — verified moving SAN 49→48 and the counter 1→2 in one isolated click.
@@ -209,7 +212,7 @@ client-supplied identity):
   content. The second scenario has investigators and Keeper cards but no bundled handouts or
   music — plan in
   [`docs/plan-darkness-beneath-the-hill.md`](docs/plan-darkness-beneath-the-hill.md).
-  `?room=CODE` opens the Table tab on the join form; the last name and scenario are remembered.
+  `?room=CODE` opens the Table tab on the join form; the last scenario is remembered. The Keeper gives no name and shows as "Keeper" (localised) everywhere in the room.
 - **Keeper music.** The Keeper picks a track from the scenario's list (a YouTube playlist and/or
   single tracks), plays/stops and sets the volume; every client plays it through YouTube's embedded player (no audio touches the
   server, no playback position is synced). Only the Keeper sees the player; listeners get a
@@ -263,6 +266,13 @@ client-supplied identity):
 - **Keeper page layout.** Handouts, music and "request a roll" are collapsible sections (open
   state remembered; music keeps playing while folded), and the newest rolls sit directly under
   the dice.
+- **Keeper sees the investigators.** Each player's device sends its investigator's numbers
+  (`sheet:set`, `toSharedSheet()` in `character.ts`) on entering and ~0.4 s after each change; the
+  server passes them to the Keeper only and keeps them in memory, never on disk. The Keeper gets
+  a folding card per player at the top of their column (`table/InvestigatorsPanel.tsx`): HP/MP/SAN
+  against their maxima, Luck, SAN lost this session against the indefinite-insanity line,
+  characteristics, Build/DB/MOV, weapons with damage, and every skill. Read-only. Skill names come
+  in the player's own wording (their language, their specialisations).
 
 **Deferred**: a seat can't be moved to another device or recovered after browser data is cleared
 (no accounts) — for a Keeper that means opening a new room; the Keeper role isn't transferable;
@@ -277,7 +287,7 @@ Stack used: Node + Fastify, SQLite via `node:sqlite` (no native deps), deployed 
 
 ### Deployment
 
-Server first deployed 2026-08-28, most recently redeployed 2026-12-05: Fly.io app `coc7-server`, `iad` region, 1GB volume mounted at
+Server first deployed 2026-08-28, most recently redeployed 2026-12-07: Fly.io app `coc7-server`, `iad` region, 1GB volume mounted at
 `/data`, `auto_stop_machines` on (stops when idle, so it isn't running — or billing — between
 sessions; expect a few seconds' cold start on the first connection after a quiet spell). Config
 is [`/fly.toml`](fly.toml) at the repo root (build context has to be the repo root so npm

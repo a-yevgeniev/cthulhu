@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import type { HandoutState, MusicState, Player } from 'coc7-protocol';
+import type { HandoutState, MusicState, Player, SharedSheet } from 'coc7-protocol';
 import {
   createRoom,
   deleteSeat,
@@ -37,6 +37,9 @@ interface LiveRoom {
   scenario: string | null;
   /** The handout images the Keeper is currently showing the table. */
   handout: HandoutState;
+  /** playerId -> that player's investigator, for the Keeper's eyes only. Memory only: never
+   * written to disk, and each player's client sends it again when it (re)enters the room. */
+  sheets: Map<string, SharedSheet>;
 }
 
 const liveRooms = new Map<string, LiveRoom>();
@@ -66,6 +69,7 @@ export function openRoom(code: string, scenario: string | null = null): LiveRoom
     music: null,
     scenario,
     handout: { shown: [] },
+    sheets: new Map(),
   };
   liveRooms.set(code, room);
   persistRoom(room);
@@ -91,6 +95,7 @@ function restoreRoom(code: string): LiveRoom | undefined {
     music: stored.music && { ...stored.music, playing: false },
     scenario: stored.scenario,
     handout: { shown: stored.handoutIds.map((id) => ({ id, upload: null })) },
+    sheets: new Map(),
   };
   liveRooms.set(code, room);
   return room;
@@ -159,6 +164,7 @@ export function dropPlayer(room: LiveRoom, playerId: string): void {
   room.players.delete(playerId);
   room.sockets.delete(playerId);
   room.tokenHashes.delete(playerId);
+  room.sheets.delete(playerId);
   deleteSeat(playerId);
 }
 
@@ -168,6 +174,11 @@ export function playersList(room: LiveRoom): Player[] {
 
 export function keeperOf(room: LiveRoom): Player | undefined {
   return Array.from(room.players.values()).find((p) => p.isKeeper);
+}
+
+/** The players' sheets, for a Keeper entering the room. */
+export function sheetsOf(room: LiveRoom): Record<string, SharedSheet> {
+  return Object.fromEntries(room.sheets);
 }
 
 export type { LiveRoom };

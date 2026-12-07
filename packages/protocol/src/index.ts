@@ -1,4 +1,4 @@
-import type { Difficulty, DiceRollResult, SanityRollResult, SkillRollResult } from 'coc7-engine';
+import type { Characteristics, Difficulty, DiceRollResult, SanityRollResult, SkillRollResult } from 'coc7-engine';
 
 /** Socket.IO event names shared by client and server. */
 export const SOCKET_EVENTS = {
@@ -18,6 +18,8 @@ export const SOCKET_EVENTS = {
   musicState: 'music:state',
   handoutSet: 'handout:set',
   handoutChange: 'handout:change',
+  sheetSet: 'sheet:set',
+  sheetUpdate: 'sheet:update',
 } as const;
 
 export interface Player {
@@ -117,6 +119,51 @@ export interface SetHandoutRequest {
 
 export type SetHandoutAck = { ok: true } | { ok: false; error: string };
 
+// ---------------------------------------------------------------- investigator sheets
+
+/**
+ * A player's investigator as the Keeper sees it: the numbers, not the notes or the inventory.
+ * Investigators live on each player's own device; the player's client sends this whenever the
+ * investigator changes, and the server passes it to the Keeper only. It is kept in the server's
+ * memory, never on disk, and the player's client sends it again every time it enters the room.
+ * Maximum HP/MP/SAN aren't sent: the Keeper's client works them out from the characteristics,
+ * the same way the player's does.
+ */
+export interface SharedSheet {
+  name: string;
+  occupation: string;
+  age: number;
+  characteristics: Characteristics;
+  currentHp: number;
+  currentMp: number;
+  currentSan: number;
+  currentLuck: number;
+  /** The Luck the investigator started with. Optional only for clients that predate it. */
+  startingLuck?: number;
+  /** Sanity at the start of the session, and how much has gone since (indefinite insanity). */
+  startingSan: number;
+  sanLostThisSession: number;
+  /** `key` is the default-list skill's stable id, so the Keeper can show it in their own language;
+   * `name` is the player's own wording, for skills they added. */
+  skills: { key?: string; name: string; value: number }[];
+  /** `damage` is the whole damage roll, damage bonus included where it applies. */
+  weapons: { name: string; skill: string; damage: string }[];
+}
+
+export interface SetSheetRequest {
+  roomCode: string;
+  playerId: string;
+  sheet: SharedSheet;
+}
+
+export type SetSheetAck = { ok: true } | { ok: false; error: string };
+
+/** Sent to the Keeper only: a player's sheet, new or changed. */
+export interface SheetUpdate {
+  playerId: string;
+  sheet: SharedSheet;
+}
+
 // ---------------------------------------------------------------- room:create
 
 export interface CreateRoomRequest {
@@ -173,6 +220,9 @@ export type JoinRoomResponse =
       music: MusicState | null;
       scenario: string | null;
       handout: HandoutState;
+      /** For the Keeper only: the players' sheets the room has so far, by player id. Absent for
+       * players (and from servers that predate sheets). */
+      sheets?: Record<string, SharedSheet>;
     }
   | { ok: false; error: string };
 

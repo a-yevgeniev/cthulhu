@@ -234,14 +234,28 @@ export default function CharacterSheet({ id, onBack }: { id: string; onBack: () 
         <ResourceTracker
           label={t.sheet.san}
           current={investigator.currentSan}
-          max={maxSan}
+          // Shown against what the investigator started with; still capped at 99 − Mythos.
+          of={investigator.startingSan || undefined}
           onChange={(next) => patch((c) => ({ ...c, currentSan: clamp(next, 0, maxSan) }))}
         />
         <ResourceTracker
           label={t.sheet.luck}
           current={investigator.currentLuck}
+          of={investigator.startingLuck || undefined}
           onChange={(next) => patch((c) => ({ ...c, currentLuck: clamp(next, 0, Infinity) }))}
         />
+      </div>
+      <div className="-mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-paper-dim">
+        <span>
+          {t.sheet.startingSan(investigator.startingSan)} · {t.sheet.startingLuck(investigator.startingLuck)}
+        </span>
+        <button
+          type="button"
+          onClick={() => patch((c) => ({ ...c, startingSan: c.currentSan, startingLuck: c.currentLuck }))}
+          className="min-h-9 transition-colors hover:text-brass"
+        >
+          {t.sheet.setStartingToCurrent}
+        </button>
       </div>
 
       <div className="flex flex-col gap-2 border border-ink-line px-4 py-3">
@@ -264,24 +278,14 @@ export default function CharacterSheet({ id, onBack }: { id: string; onBack: () 
         </div>
         {sanError && <span className="text-xs text-oxblood">{sanError}</span>}
         <div className="flex items-center justify-between text-[11px] text-paper-dim">
-          <span>{t.sheet.startingSan(investigator.startingSan)}</span>
           <span>{t.sheet.lostThisSession(investigator.sanLostThisSession)}</span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => patch((c) => ({ ...c, startingSan: c.currentSan }))}
-              className="transition-colors hover:text-brass"
-            >
-              {t.sheet.setStartingToCurrent}
-            </button>
-            <button
-              type="button"
-              onClick={() => patch((c) => ({ ...c, sanLostThisSession: 0 }))}
-              className="transition-colors hover:text-brass"
-            >
-              {t.sheet.resetSession}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => patch((c) => ({ ...c, sanLostThisSession: 0 }))}
+            className="transition-colors hover:text-brass"
+          >
+            {t.sheet.resetSession}
+          </button>
         </div>
       </div>
 

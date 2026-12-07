@@ -1,4 +1,5 @@
 import { derivedStats, maxSanity, type Characteristics } from 'coc7-engine';
+import type { SharedSheet } from 'coc7-protocol';
 import type { ScenarioId } from './table/scenarios';
 
 export interface CharacterSkill {
@@ -35,6 +36,8 @@ export interface Investigator {
   /** SAN lost so far this session, used for the indefinite-insanity threshold. */
   sanLostThisSession: number;
   currentLuck: number;
+  /** The Luck the investigator starts with (the session's starting point, like `startingSan`). */
+  startingLuck: number;
   skills: CharacterSkill[];
   weapons: CharacterWeapon[];
   inventory: string[];
@@ -102,6 +105,12 @@ export const DEFAULT_SKILLS: Array<{ key: string; value: number }> = [
   { key: 'operateHeavyMachinery', value: 1 },
 ];
 
+/** Investigators saved (or exported) before there was a starting Luck take their Luck as it
+ * stands as the starting value: the best guess there is, and one tap re-sets it on the sheet. */
+export function withStartingLuck(inv: Investigator): Investigator {
+  return Number.isFinite(inv.startingLuck) ? inv : { ...inv, startingLuck: inv.currentLuck ?? 0 };
+}
+
 export function makeId(): string {
   return crypto.randomUUID();
 }
@@ -119,6 +128,7 @@ export function createBlankInvestigator(skillLabels: Record<string, string>): In
     startingSan: 0,
     sanLostThisSession: 0,
     currentLuck: 0,
+    startingLuck: 0,
     skills: DEFAULT_SKILLS.map((s) => ({
       id: makeId(),
       key: s.key,
@@ -662,6 +672,7 @@ export function createPregenInvestigator(
     startingSan,
     sanLostThisSession: 0,
     currentLuck: template.luck,
+    startingLuck: template.luck,
     skills,
     weapons,
     inventory: flavor.inventory,
@@ -674,6 +685,31 @@ export function createPregenInvestigator(
 export function weaponDamageNotation(investigator: Investigator, weapon: CharacterWeapon, damageBonus: string): string {
   const skill = investigator.skills.find((s) => s.name === weapon.skill);
   return skill?.key?.startsWith('firearms') ? weapon.damage : damageNotation(weapon.damage, damageBonus);
+}
+
+/** The investigator as the Keeper gets to see it at the table: the numbers, without the notes or
+ * the inventory. Weapon damage goes with the damage bonus already applied, as the player rolls it. */
+export function toSharedSheet(inv: Investigator): SharedSheet {
+  const { damageBonus } = derivedStats(inv.characteristics, inv.age);
+  return {
+    name: inv.name,
+    occupation: inv.occupation,
+    age: inv.age,
+    characteristics: inv.characteristics,
+    currentHp: inv.currentHp,
+    currentMp: inv.currentMp,
+    currentSan: inv.currentSan,
+    currentLuck: inv.currentLuck,
+    startingLuck: inv.startingLuck,
+    startingSan: inv.startingSan,
+    sanLostThisSession: inv.sanLostThisSession,
+    skills: inv.skills.map((s) => ({ ...(s.key ? { key: s.key } : {}), name: s.name, value: s.value })),
+    weapons: inv.weapons.map((w) => ({
+      name: w.name,
+      skill: w.skill,
+      damage: weaponDamageNotation(inv, w, damageBonus),
+    })),
+  };
 }
 
 /** Compose a rollable damage expression from a weapon's dice and a damage bonus. */
