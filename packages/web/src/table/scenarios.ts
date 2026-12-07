@@ -34,7 +34,28 @@ const MUSIC: Record<ScenarioId, ScenarioMusic> = {
       { id: 'n8Na1oEh0-I', title: 'The Haunting (Graham Plowman)' },
     ],
   },
-  'darkness-hill': NO_MUSIC,
+  // No playlist: picked one by one from several channels, grouped by when to play them (the
+  // prefix is for the Keeper's eye). Every id checked embeddable through oEmbed on 2026-12-07.
+  'darkness-hill': {
+    playlistId: null,
+    tracks: [
+      // Investigating the town: 1920s jazz and unease (Hall or Nothing Productions).
+      { id: 'WF8iZWrOmb0', title: 'Streets · 1920s Jazz I' },
+      { id: 'bf9BniqU0uA', title: 'Streets · 1920s Jazz II' },
+      { id: 'tE6fOsAc9FM', title: 'Streets · Storm From Beyond' },
+      // Below the hill.
+      { id: 'dl-B9gn9RuU', title: 'Tunnels · Deep Cave Ambience' },
+      { id: '2ezLmfcmkZQ', title: 'Tunnels · Tsathoggua (Cryo Chamber)' },
+      { id: 'n59DePXUxwQ', title: 'Tunnels · Lovecraftian Horror Ambient' },
+      { id: 'jkX5mtV3IjE', title: 'Tunnels · Underdark & Caves' },
+      // Encounters; the last one is for the final confrontation.
+      { id: 'qiW7YChrong', title: 'Fight · Attack of the Fishmen' },
+      { id: 'Lxhvesbwz3E', title: 'Fight · Combat in the Ruins' },
+      { id: 'SVHwaYU1W5Q', title: 'Fight · Battle in the Warrens' },
+      { id: 'g05zLhZUXmo', title: 'Fight · Call of Cthulhu RPG Music' },
+      { id: 'ZUHBcU6v-hk', title: 'Fight · Dark Orchestral Battle' },
+    ],
+  },
 };
 
 /** A free table (or a scenario this build doesn't know) has no music of its own. */

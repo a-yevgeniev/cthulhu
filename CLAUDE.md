@@ -209,8 +209,9 @@ client-supplied identity):
   music are tagged with or listed under a scenario, and what a Keeper adds on their device
   (images, tracks) sits on that scenario's "shelf". Records saved before there were two
   scenarios are read as The Haunting's and never rewritten. A free table has no bundled
-  content. The second scenario has investigators and Keeper cards but no bundled handouts or
-  music — plan in
+  content. The second scenario has investigators, Keeper cards and bundled music (single
+  YouTube tracks grouped "Streets · / Tunnels · / Fight ·" in `scenarios.ts`, no playlist) but no
+  bundled handouts — plan in
   [`docs/plan-darkness-beneath-the-hill.md`](docs/plan-darkness-beneath-the-hill.md).
   `?room=CODE` opens the Table tab on the join form; the last scenario is remembered. The Keeper gives no name and shows as "Keeper" (localised) everywhere in the room.
 - **Keeper music.** The Keeper picks a track from the scenario's list (a YouTube playlist and/or
