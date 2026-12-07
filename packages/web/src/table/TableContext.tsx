@@ -23,6 +23,7 @@ import {
   type TakenCharactersResponse,
 } from 'coc7-protocol';
 import { useCharacters } from '../CharacterContext';
+import { detectAlerts, freshTrack, type KeeperAlert, type PlayerTrack } from './alertRules';
 import { toSharedSheet } from '../character';
 import type { Difficulty } from 'coc7-engine';
 import {
@@ -80,6 +81,8 @@ interface TableState {
   /** Goes up every time the server lets this device into a room, so the player's sheet is sent
    * again after each (re)entry: the server keeps sheets in memory only. */
   entries: number;
+  /** Keeper only: rules the players' sheets have just set off, newest first (see alertRules). */
+  alerts: KeeperAlert[];
 }
 
 interface TableContextValue extends TableState {
@@ -116,6 +119,9 @@ interface TableContextValue extends TableState {
   changeHandouts: (change: HandoutChange) => void;
   dismissPrompt: () => void;
   clearError: () => void;
+  /** Keeper: take one alert off the list, or all of them. */
+  dismissAlert: (id: string) => void;
+  clearAlerts: () => void;
 }
 
 const TableContext = createContext<TableContextValue | null>(null);
@@ -138,7 +144,11 @@ const initialState: TableState = {
   resumeFailed: null,
   sheets: {},
   entries: 0,
+  alerts: [],
 };
+
+/** How many alerts the Keeper's list keeps. */
+const MAX_ALERTS = 20;
 
 /** How long a player's sheet waits after a change before it's sent: tapping − five times sends
  * one update, not five. */
@@ -466,6 +476,37 @@ export function TableProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, state.entries]);
 
+  // The Keeper's device watches the players' sheets for rules coming into play. The first sheets
+  // it sees on entering a room are only a starting point: what happened before isn't news.
+  const seenSheets = useRef<Record<string, SharedSheet> | null>(null);
+  const tracks = useRef(new Map<string, PlayerTrack>());
+  useEffect(() => {
+    if (!state.isKeeper || !state.roomCode) {
+      seenSheets.current = null;
+      tracks.current.clear();
+      return;
+    }
+    const before = seenSheets.current;
+    seenSheets.current = state.sheets;
+    if (!before) return;
+    const now = Date.now();
+    const found: KeeperAlert[] = [];
+    for (const [playerId, after] of Object.entries(state.sheets)) {
+      const prev = before[playerId];
+      if (!prev || prev === after) continue;
+      const result = detectAlerts(playerId, prev, after, tracks.current.get(playerId) ?? freshTrack(), now);
+      tracks.current.set(playerId, result.track);
+      found.push(...result.alerts);
+    }
+    if (found.length > 0) setState((s) => ({ ...s, alerts: [...found.reverse(), ...s.alerts].slice(0, MAX_ALERTS) }));
+  }, [state.sheets, state.isKeeper, state.roomCode]);
+
+  const dismissAlert = useCallback(
+    (id: string) => setState((s) => ({ ...s, alerts: s.alerts.filter((a) => a.id !== id) })),
+    [],
+  );
+  const clearAlerts = useCallback(() => setState((s) => ({ ...s, alerts: [] })), []);
+
   const dismissPrompt = useCallback(() => setState((s) => ({ ...s, prompt: null })), []);
   const clearError = useCallback(() => setState((s) => ({ ...s, error: null })), []);
 
@@ -487,6 +528,8 @@ export function TableProvider({ children }: { children: ReactNode }) {
         changeHandouts,
         dismissPrompt,
         clearError,
+        dismissAlert,
+        clearAlerts,
       }}
     >
       {children}

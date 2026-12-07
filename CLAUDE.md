@@ -273,6 +273,14 @@ client-supplied identity):
   against their maxima, Luck, SAN lost this session against the indefinite-insanity line,
   characteristics, Build/DB/MOV, weapons with damage, and every skill. Read-only. Skill names come
   in the player's own wording (their language, their specialisations).
+- **Keeper alerts when a rule comes into play.** The Keeper's device compares each new sheet with
+  the last (`table/alertRules.ts`, run from `TableContext`) and flags: 5+ SAN lost at once
+  (temporary insanity → INT roll), SAN lost this session reaching ⅕ of the session's starting SAN
+  (indefinite), SAN 0 (permanent), half max HP or more in one hit (major wound → CON roll), 0 HP
+  (unconscious, or dying after a major wound). Players mark losses tap by tap, so drops within
+  5 s of each other count as one loss. Shown as a dismissable list at the top of the room plus an
+  8 s toast (`table/KeeperAlerts.tsx`); kept on the Keeper's device only, gone on reload. Sheets
+  seen on entering a room are the baseline, never alerts. No server involvement.
 
 **Deferred**: a seat can't be moved to another device or recovered after browser data is cleared
 (no accounts) — for a Keeper that means opening a new room; the Keeper role isn't transferable;

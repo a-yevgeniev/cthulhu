@@ -70,7 +70,8 @@ function SheetCard({ sheet }: { sheet: SharedSheet }) {
             <Stat key={key} label={t.characteristicNames[key]} value={sheet.characteristics[key]} />
           ))}
         </div>
-        <dl className="m-0 grid grid-cols-3 gap-x-4 text-sm">
+        {/* Stacked: "Бонус шкоди" doesn't fit a third of the Keeper's column. */}
+        <dl className="m-0 grid grid-cols-1 text-sm">
           {(
             [
               [t.table.npcBuild, derived.build],

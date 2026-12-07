@@ -1,3 +1,5 @@
+import type { KeeperAlert, KeeperAlertKind } from '../table/alertRules';
+
 export type Locale = 'en' | 'uk';
 
 export interface Translations {
@@ -13,6 +15,14 @@ export interface Translations {
   rules: {
     title: string;
     open: string;
+  };
+  /** The Keeper's notices when a rule comes into play (table/alertRules.ts). Paraphrased, with
+   * the roll to call for — no rulebook wording. */
+  keeperAlerts: {
+    heading: string;
+    clearAll: string;
+    title: Record<KeeperAlertKind, string>;
+    body: (alert: KeeperAlert) => string;
   };
   difficulty: {
     regular: string;
@@ -424,6 +434,34 @@ export const en: Translations = {
   rules: {
     title: 'Quick Rules',
     open: 'Rules',
+  },
+  keeperAlerts: {
+    heading: 'Rules in play',
+    clearAll: 'Clear all',
+    title: {
+      tempInsanity: 'Temporary insanity?',
+      indefiniteInsanity: 'Indefinite insanity',
+      permanentInsanity: 'Permanent insanity',
+      majorWound: 'Major wound',
+      unconscious: 'Unconscious',
+      dying: 'Dying',
+    },
+    body: (a) => {
+      switch (a.kind) {
+        case 'tempInsanity':
+          return `${a.name} lost ${a.lost} SAN at once (5 or more). Call for an INT roll: on a success the horror sinks in and they go temporarily insane.`;
+        case 'indefiniteInsanity':
+          return `${a.name} has lost ${a.lost} SAN this session, a fifth of the ${a.of} they started with (${a.threshold}). They go indefinitely insane.`;
+        case 'permanentInsanity':
+          return `${a.name} is at 0 SAN: permanently insane.`;
+        case 'majorWound':
+          return `${a.name} lost ${a.lost} HP in one hit, half of their ${a.of} or more. They fall prone; a CON roll to stay conscious.`;
+        case 'unconscious':
+          return `${a.name} is at 0 HP: unconscious.`;
+        case 'dying':
+          return `${a.name} is at 0 HP with a major wound: dying. First Aid stabilises them; until then, a CON roll every round or they die.`;
+      }
+    },
   },
   difficulty: {
     regular: 'Regular',
@@ -961,6 +999,34 @@ export const uk: Translations = {
   rules: {
     title: 'Коротко про правила',
     open: 'Правила',
+  },
+  keeperAlerts: {
+    heading: 'Спрацювали правила',
+    clearAll: 'Очистити все',
+    title: {
+      tempInsanity: 'Тимчасове божевілля?',
+      indefiniteInsanity: 'Тривале божевілля',
+      permanentInsanity: 'Остаточне божевілля',
+      majorWound: 'Тяжка рана',
+      unconscious: 'Без свідомості',
+      dying: 'При смерті',
+    },
+    body: (a) => {
+      switch (a.kind) {
+        case 'tempInsanity':
+          return `${a.name}: −${a.lost} Глузду за один раз (5 чи більше). Попросіть кидок ІНТ: у разі успіху слідчий усвідомлює жах і тимчасово божеволіє.`;
+        case 'indefiniteInsanity':
+          return `${a.name}: −${a.lost} Глузду за сесію — п'ята частина від початкових ${a.of} (${a.threshold}). Тривале божевілля.`;
+        case 'permanentInsanity':
+          return `${a.name}: Глузд 0 — остаточне божевілля.`;
+        case 'majorWound':
+          return `${a.name}: −${a.lost} ОЗ за один удар — половина з ${a.of} чи більше. Слідчий падає; кидок СТА, щоб не знепритомніти.`;
+        case 'unconscious':
+          return `${a.name}: 0 ОЗ — без свідомості.`;
+        case 'dying':
+          return `${a.name}: 0 ОЗ із тяжкою раною — при смерті. Перша допомога стабілізує; доти щораунду кидок СТА, інакше смерть.`;
+      }
+    },
   },
   difficulty: {
     regular: 'Звичайна',

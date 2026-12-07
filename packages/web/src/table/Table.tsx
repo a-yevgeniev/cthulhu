@@ -14,6 +14,7 @@ import MusicPanel from './MusicPanel';
 import MyRooms from './MyRooms';
 import NpcPanel from './NpcPanel';
 import InvestigatorsPanel from './InvestigatorsPanel';
+import KeeperAlerts from './KeeperAlerts';
 import RollPicker, { CHAR_KEYS, type PickerRequest } from './RollPicker';
 import ResourceTracker from '../ResourceTracker';
 import Section from './Section';
@@ -976,6 +977,8 @@ function RoomView() {
       <HandoutCue />
 
       <PromptBanner onChooseSkill={(query) => setPicker({ tab: 'skills', query })} />
+
+      <KeeperAlerts />
 
       <div className={isKeeper ? 'flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start' : 'flex flex-col gap-6'}>
         <div className="flex flex-col gap-6">
