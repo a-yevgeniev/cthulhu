@@ -17,6 +17,9 @@ export interface Npc {
   /** As dice notation: "1d4", "-1", or "0" for none. */
   damageBonus: string;
   move: number;
+  /** One of many alike (a breed, not a person): the Keeper adds and removes them as the fight
+   * goes, each with its own card and counters, numbered by `Translations.npcs[id].one`. */
+  pack?: boolean;
   /** "success/failure" Sanity loss for seeing it, if it costs any. */
   sanLoss?: string;
   /** Percentage rolls other than attacks (dodge, skills), each with its own id for the label. */
@@ -94,6 +97,7 @@ export const NPCS: Npc[] = [
   {
     id: 'degenerate',
     scenario: 'darkness-hill',
+    pack: true,
     // The averages for the whole breed; there is no APP or EDU to speak of.
     characteristics: { STR: 50, CON: 35, SIZ: 20, INT: 20, POW: 45, DEX: 70 },
     hp: 5,
@@ -117,6 +121,7 @@ export const NPCS: Npc[] = [
   {
     id: 'ghast',
     scenario: 'darkness-hill',
+    pack: true,
     characteristics: { STR: 110, CON: 70, SIZ: 130, INT: 15, POW: 50, DEX: 65 },
     hp: 20,
     mp: 10,

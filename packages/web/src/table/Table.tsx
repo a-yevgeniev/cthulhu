@@ -33,7 +33,9 @@ import {
   inviteCodeFromUrl,
   inviteUrl,
   rememberScenario,
+  rememberSectionOpen,
   rememberedScenario,
+  rememberedSectionOpen,
 } from './session';
 
 /** What the server stores as the Keeper's name — it requires one. Nobody reads it: the room shows
@@ -514,6 +516,17 @@ function RollComposer({
   const [difficulty, setDifficulty] = useState<Difficulty>('regular');
   const [notation, setNotation] = useState('');
   const [secret, setSecret] = useState(false);
+  // An investigator rolls from the picker; a roll typed by hand (a name and a number, or dice) is
+  // the odd case, so for a player it folds away and the log moves up the screen. The Keeper,
+  // with no investigator, always has it.
+  const [manualOpen, setManualOpen] = useState(() => rememberedSectionOpen('manual-roll', false));
+  const showManual = !character || manualOpen;
+  function toggleManual() {
+    setManualOpen((was) => {
+      rememberSectionOpen('manual-roll', !was);
+      return !was;
+    });
+  }
 
   const notationOk = notation.trim() !== '' && isValidNotation(notation.trim());
   // Secret covers the roll it was ticked for and no more: left on, it would quietly hide every
@@ -563,23 +576,22 @@ function RollComposer({
 
   return (
     <div className="flex flex-col gap-2 border border-ink-line px-4 py-3">
-      <h2 className={LABEL}>{t.table.composerLabel}</h2>
+      {/* Who the roll is for rides in the heading rather than on a line of its own. */}
+      <h2 className={LABEL}>
+        {t.table.composerLabel}
+        {character && <span className="text-brass"> · {character.name.trim() || t.characters.unnamed}</span>}
+      </h2>
 
       {character && (
         <div className="flex flex-col gap-2 border-b border-ink-line/60 pb-2">
-          <span className="text-[10px] uppercase tracking-widest text-brass">
-            {t.table.fromCharacter}: {character.name.trim() || t.characters.unnamed}
-          </span>
           <button
             type="button"
             onClick={() => onPicker({ tab: 'characteristics', query: '' })}
             aria-haspopup="dialog"
-            className={`${FIELD} flex min-h-11 items-center justify-between gap-3 px-3 py-2 text-left text-sm`}
+            className={`${BRASS_BTN} flex min-h-12 items-center justify-between gap-3 px-4 py-2 text-left text-xs font-semibold uppercase tracking-widest`}
           >
             <span>{t.table.pickSkillPlaceholder}</span>
-            <span aria-hidden="true" className="text-brass">
-              ›
-            </span>
+            <span aria-hidden="true">›</span>
           </button>
           {picker && (
             <RollPicker
@@ -619,6 +631,26 @@ function RollComposer({
         </div>
       )}
 
+      {character && (
+        <button
+          type="button"
+          onClick={toggleManual}
+          aria-expanded={manualOpen}
+          className="flex min-h-11 items-center justify-between gap-3 text-left text-[11px] uppercase tracking-wider text-paper-dim transition-colors hover:text-brass"
+        >
+          <span>{t.table.manualRoll}</span>
+          <svg
+            viewBox="0 0 12 12"
+            aria-hidden="true"
+            className={`h-3 w-3 shrink-0 text-brass transition-transform ${manualOpen ? 'rotate-180' : ''}`}
+          >
+            <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
+          </svg>
+        </button>
+      )}
+
+      {showManual && (
+      <>
       <div className="flex gap-2">
         <button
           type="button"
@@ -710,6 +742,8 @@ function RollComposer({
           {t.table.send}
         </button>
       </div>
+      </>
+      )}
     </div>
   );
 }
@@ -1020,14 +1054,30 @@ function RollFeedback() {
 
 function RoomView() {
   const { t } = useLocale();
-  const { roomCode, scenario, isKeeper, playerId, players, reconnecting, leaveRoom } = useTable();
+  const { roomCode, scenario, isKeeper, playerId, players, reconnecting, leaveRoom, music } = useTable();
   useSeatInvestigator(players.find((p) => p.id === playerId)?.characterKey);
   // The roll picker opens from the roll form, and from a request for a skill the sheet doesn't list.
   const [picker, setPicker] = useState<PickerRequest | null>(null);
+  const scenarioName = scenario ? t.scenarios[scenario] : undefined;
+  const roomActions = (
+    <>
+      {roomCode && <InviteButton roomCode={roomCode} />}
+      <button
+        type="button"
+        onClick={leaveRoom}
+        className="inline-flex min-h-11 items-center text-[11px] uppercase tracking-wider text-oxblood/80 transition-colors hover:text-oxblood"
+      >
+        {t.table.leaveRoom}
+      </button>
+    </>
+  );
   const rolls = (
     <>
       <RollComposer picker={picker} onPicker={setPicker} />
-      <RecentRolls />
+      <div>
+        <h2 className={`mb-1 ${LABEL}`}>{t.table.recentRolls}</h2>
+        <RecentRolls />
+      </div>
     </>
   );
 
@@ -1040,28 +1090,18 @@ function RoomView() {
           {t.table.reconnecting}
         </p>
       )}
+      {/* The same for everyone: the code on one line, the scenario on its own below it, and the
+          invite and leave buttons opposite. */}
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <span className={LABEL}>{t.table.roomLabel}</span>
-          <div className="font-display text-3xl tracking-widest text-paper">{roomCode}</div>
-          {scenario && t.scenarios[scenario] && (
-            <div className="mt-1 text-[11px] uppercase tracking-widest text-brass">{t.scenarios[scenario]}</div>
-          )}
+        <div className="min-w-0">
+          <div className="flex items-baseline gap-2">
+            <span className={LABEL}>{t.table.roomLabel}</span>
+            <span className="font-display text-xl tracking-widest text-paper">{roomCode}</span>
+          </div>
+          {scenarioName && <div className="mt-1 font-display text-lg leading-tight text-brass sm:text-xl">{scenarioName}</div>}
         </div>
-        <div className="flex flex-col items-end">
-          {roomCode && <InviteButton roomCode={roomCode} />}
-          <button
-            type="button"
-            onClick={leaveRoom}
-            className="inline-flex min-h-11 items-center text-[11px] uppercase tracking-wider text-oxblood/80 transition-colors hover:text-oxblood"
-          >
-            {t.table.leaveRoom}
-          </button>
-        </div>
+        <div className="flex shrink-0 flex-col items-end">{roomActions}</div>
       </div>
-
-      {/* The music sits by the room code, not at the foot of the page: whether it is playing, and the way to quiet it, are what a player looks for. */}
-      {!isKeeper && <MusicPanel />}
 
       <HandoutCue />
 
@@ -1070,14 +1110,20 @@ function RoomView() {
       <KeeperAlerts />
 
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start">
-        <div className="flex flex-col gap-6">
+        {/* On a phone this column dissolves into the page's single one, so a block in it can be
+            sent to the foot of the page with `order-last` (the music) while on a wide screen it
+            stays in this column. */}
+        <div className="contents lg:flex lg:flex-col lg:gap-6">
           <div>
             <h2 className={`mb-2 ${LABEL}`}>{t.table.players}</h2>
             <div className="flex flex-wrap gap-2">
               {players.map((p) => (
                 <span
                   key={p.id}
-                  className={`border px-3 py-1 text-xs ${p.connected ? 'border-ink-line text-paper' : 'border-ink-line text-paper-dim opacity-50'}`}
+                  aria-current={p.id === playerId ? 'true' : undefined}
+                  className={`border px-3 py-1 text-xs ${p.id === playerId ? 'border-brass/70' : 'border-ink-line'} ${
+                    p.connected ? 'text-paper' : 'text-paper-dim opacity-50'
+                  }`}
                 >
                   {p.isKeeper ? (
                     <span className="text-[10px] uppercase text-brass">{t.table.keeperBadge}</span>
@@ -1091,6 +1137,13 @@ function RoomView() {
 
           <Vitals />
           {isKeeper && rolls}
+          {/* A player's music bar (what's on, their own mute and volume) is a side matter: under
+              the counters on a wide screen, below the dice and rolls on a phone. */}
+          {!isKeeper && music && (
+            <div className="order-last lg:order-none">
+              <MusicPanel />
+            </div>
+          )}
         </div>
 
         <div className="flex flex-col gap-6">

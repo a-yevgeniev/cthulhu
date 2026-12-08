@@ -162,6 +162,10 @@ export interface Translations {
     players: string;
     leaveRoom: string;
     composerLabel: string;
+    /** The fold under the skill picker with a roll typed by hand: a name and a number, or dice. */
+    manualRoll: string;
+    /** Heading over the newest rolls in a room. */
+    recentRolls: string;
     composerSkillPlaceholder: string;
     composerNotationPlaceholder: string;
     secret: string;
@@ -214,7 +218,6 @@ export interface Translations {
     characterTaken: string;
     characterTakenNote: (name: string) => string;
     noCharacters: string;
-    fromCharacter: string;
     pickSkillPlaceholder: string;
     skillsSearch: string;
     skillsNoMatch: string;
@@ -244,6 +247,11 @@ export interface Translations {
     npcArmor: string;
     npcNotes: string;
     npcReset: string;
+    /** Adds one more of a pack to the fight: "Add ghast". */
+    npcAdd: (one: string) => string;
+    npcRemove: string;
+    /** The Remove button after one tap, asking for a second. */
+    npcRemoveConfirm: string;
     music: string;
     musicPickTrack: string;
     musicLoading: string;
@@ -305,6 +313,8 @@ export interface Translations {
     string,
     {
       name: string;
+      /** For a pack (`Npc.pack`): what one of them is called, numbered on its card ("Ghast 2"). */
+      one?: string;
       tagline: string;
       rolls: Record<string, string>;
       /** Spells only named, as one line. */
@@ -752,6 +762,8 @@ export const en: Translations = {
     players: 'Players',
     leaveRoom: 'Leave room',
     composerLabel: 'Roll',
+    manualRoll: 'Other roll: by number or dice',
+    recentRolls: 'Latest rolls',
     composerSkillPlaceholder: 'Skill name (e.g. Spot Hidden)',
     composerNotationPlaceholder: 'Notation (e.g. 1d6+2)',
     secret: 'Secret',
@@ -803,7 +815,6 @@ export const en: Translations = {
     characterTaken: 'already at the table',
     characterTakenNote: (name) => `${name} is already at this table. Choose another investigator.`,
     noCharacters: 'Create an investigator on the Characters tab first, then come back to join.',
-    fromCharacter: 'From character',
     pickSkillPlaceholder: 'Pick a skill…',
     skillsSearch: 'Search skills',
     skillsNoMatch: 'No skill matches.',
@@ -827,6 +838,9 @@ export const en: Translations = {
     npcArmor: 'Armour',
     npcNotes: 'Notes',
     npcReset: 'Reset',
+    npcAdd: (one) => `Add ${one.toLowerCase()}`,
+    npcRemove: 'Remove',
+    npcRemoveConfirm: 'Tap again to remove',
     music: 'Music',
     musicPickTrack: 'Pick a track…',
     musicLoading: 'Loading playlist…',
@@ -954,6 +968,7 @@ export const en: Translations = {
     },
     degenerate: {
       name: 'Degenerates',
+      one: 'Degenerate',
       tagline: 'Debased humans',
       rolls: {
         brawl: 'Fists and claws',
@@ -967,11 +982,12 @@ export const en: Translations = {
       notes: [
         'One attack a round.',
         'These are average values. To vary one: STR 3d6×5, CON 2d6×5, SIZ (1d6+1)×5, DEX 4d6×5, INT 1d6×5, POW (2d6+2)×5.',
-        'The counters follow one of them at a time; Reset for the next.',
+        'Each one in the fight has its own card: add them as they come, remove them as they fall.',
       ],
     },
     ghast: {
-      name: 'Ghast',
+      name: 'Ghasts',
+      one: 'Ghast',
       tagline: 'Foul overseer',
       rolls: {
         brawl: 'Claws, fists or bite',
@@ -982,7 +998,7 @@ export const en: Translations = {
       notes: [
         'Two attacks a round. No armour.',
         'Beating one gives the investigators 1d8 Sanity back, 8 at most in all.',
-        'The counters follow one of them at a time; Reset for the next.',
+        'Each one in the fight has its own card: add them as they come, remove them as they fall.',
       ],
     },
     serpentScientist: {
@@ -1351,6 +1367,8 @@ export const uk: Translations = {
     players: 'Гравці',
     leaveRoom: 'Покинути кімнату',
     composerLabel: 'Кидок',
+    manualRoll: 'Інший кидок: за числом або кубиками',
+    recentRolls: 'Останні кидки',
     composerSkillPlaceholder: 'Назва навички (напр. Спостережливість)',
     composerNotationPlaceholder: 'Запис (напр. 1d6+2)',
     secret: 'Таємно',
@@ -1402,7 +1420,6 @@ export const uk: Translations = {
     characterTaken: 'вже за столом',
     characterTakenNote: (name) => `${name} уже за цим столом. Оберіть іншого персонажа.`,
     noCharacters: 'Спершу створіть персонажа на вкладці «Персонажі», а потім приєднайтеся.',
-    fromCharacter: 'Від персонажа',
     pickSkillPlaceholder: 'Обрати навичку…',
     skillsSearch: 'Пошук навички',
     skillsNoMatch: 'Нічого не знайдено.',
@@ -1429,6 +1446,9 @@ export const uk: Translations = {
     npcArmor: 'Броня',
     npcNotes: 'Нотатки',
     npcReset: 'Скинути',
+    npcAdd: (one) => `Додати: ${one.toLowerCase()}`,
+    npcRemove: 'Прибрати',
+    npcRemoveConfirm: 'Ще раз — прибрати',
     music: 'Музика',
     musicPickTrack: 'Обрати трек…',
     musicLoading: 'Завантаження плейлиста…',
@@ -1556,6 +1576,7 @@ export const uk: Translations = {
     },
     degenerate: {
       name: 'Виродки',
+      one: 'Виродок',
       tagline: 'Звироднілі люди',
       rolls: {
         brawl: 'Кулаки й пазурі',
@@ -1569,11 +1590,12 @@ export const uk: Translations = {
       notes: [
         'Одна атака за раунд.',
         'Значення середні. Щоб зробити виродка іншим: СИЛ 3к6×5, СТА 2к6×5, РОЗ (1к6+1)×5, СПР 4к6×5, ІНТ 1к6×5, ВОЛ (2к6+2)×5.',
-        'Лічильники ведуть одного виродка; для наступного натисніть «Скинути».',
+        'Кожен виродок у бою має свою картку: додавайте їх, коли з’являються, прибирайте, коли падають.',
       ],
     },
     ghast: {
-      name: 'Ґаст',
+      name: 'Ґасти',
+      one: 'Ґаст',
       tagline: 'Мерзенний наглядач',
       rolls: {
         brawl: 'Пазурі, кулаки або укус',
@@ -1584,7 +1606,7 @@ export const uk: Translations = {
       notes: [
         'Дві атаки за раунд. Броні немає.',
         'Перемога над ґастом повертає дослідникам 1к8 очок глузду, загалом щонайбільше 8.',
-        'Лічильники ведуть одного ґаста; для наступного натисніть «Скинути».',
+        'Кожен ґаст у бою має свою картку: додавайте їх, коли з’являються, прибирайте, коли падають.',
       ],
     },
     serpentScientist: {

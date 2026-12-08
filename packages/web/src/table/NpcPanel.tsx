@@ -29,8 +29,12 @@ const signed = (bonus: string) => (bonus === '0' || bonus.startsWith('-') ? bonu
 
 /** The character's current health, magic and armour, kept on the Keeper's device per room so a
  * reload mid-fight doesn't heal him, and a new room starts him fresh. The players never see it. */
-function useNpcVitals(npc: Npc, roomCode: string | null) {
-  const key = `coc7-npc-${roomCode ?? 'none'}-${npc.id}`;
+const vitalsKey = (npc: Npc, roomCode: string | null, n: number) =>
+  // The first of a pack keeps the key a lone card had, so a fight under way carries on.
+  `coc7-npc-${roomCode ?? 'none'}-${npc.id}${n === 1 ? '' : `-${n}`}`;
+
+function useNpcVitals(npc: Npc, roomCode: string | null, n: number) {
+  const key = vitalsKey(npc, roomCode, n);
   const [vitals, setVitals] = useState<NpcVitals>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(key) ?? 'null') as Partial<NpcVitals> | null;
@@ -63,24 +67,32 @@ function useNpcVitals(npc: Npc, roomCode: string | null) {
  * server rolls them and they land in the same log, labelled with the character's name. */
 function NpcCard({
   npc,
+  name,
   vitals,
   setVitals,
   reset,
+  onRemove,
 }: {
   npc: Npc;
+  /** As the rolls are labelled in the log: "Ghast 2" for one of a pack. */
+  name: string;
   vitals: NpcVitals;
   setVitals: (update: (v: NpcVitals) => NpcVitals) => void;
   reset: () => void;
+  /** Takes one of a pack out of the fight. */
+  onRemove?: () => void;
 }) {
   const { t } = useLocale();
   const { rollSkill, rollNotation } = useTable();
   const text = t.npcs[npc.id];
   const [secret, setSecret] = useState(false);
+  // Remove asks for a second tap: it throws away the card's counters.
+  const [confirmRemove, setConfirmRemove] = useState(false);
   // MP the Keeper means to pour into each caster-chosen spell, by spell id.
   const [chosenMp, setChosenMp] = useState<Record<string, number>>({});
   if (!text) return null;
 
-  const label = (what: string) => `${text.name} · ${what}`;
+  const label = (what: string) => `${name} · ${what}`;
   const roll = (what: string, value: number) => rollSkill({ skill: value, label: label(what), secret });
   const rollDice = (what: string, notation: string, onTotal?: (total: number) => void) =>
     rollNotation({ notation, label: label(what), secret }, (entry) => onTotal?.((entry.result as DiceRollResult).total));
@@ -125,11 +137,23 @@ function NpcCard({
           type="button"
           onClick={reset}
           className={`flex min-h-14 items-center justify-center px-2 text-[11px] uppercase tracking-wider ${
-            hasArmor(npc) ? '' : 'col-span-2'
+            hasArmor(npc) || onRemove ? '' : 'col-span-2'
           } ${GHOST_BTN}`}
         >
           {t.table.npcReset}
         </button>
+        {onRemove && (
+          <button
+            type="button"
+            onClick={() => (confirmRemove ? onRemove() : setConfirmRemove(true))}
+            onBlur={() => setConfirmRemove(false)}
+            className={`flex min-h-14 items-center justify-center px-2 text-[11px] uppercase tracking-wider ${
+              hasArmor(npc) ? 'col-span-2' : ''
+            } ${confirmRemove ? 'border border-oxblood text-oxblood' : GHOST_BTN}`}
+          >
+            {confirmRemove ? t.table.npcRemoveConfirm : t.table.npcRemove}
+          </button>
+        )}
       </div>
 
       <div className="grid grid-cols-4 gap-2">
@@ -319,25 +343,106 @@ function NpcCard({
   );
 }
 
-function NpcSection({ npc }: { npc: Npc }) {
+function NpcSection({ npc, n = 1, onRemove }: { npc: Npc; n?: number; onRemove?: () => void }) {
   const { t } = useLocale();
   const { roomCode } = useTable();
-  const { vitals, setVitals, reset } = useNpcVitals(npc, roomCode);
+  const { vitals, setVitals, reset } = useNpcVitals(npc, roomCode, n);
   const text = t.npcs[npc.id];
   if (!text) return null;
+  const name = npc.pack ? `${text.one ?? text.name} ${n}` : text.name;
 
   return (
     <Section
-      id={`npc-${npc.id}`}
-      title={text.name}
+      id={n === 1 ? `npc-${npc.id}` : `npc-${npc.id}-${n}`}
+      title={name}
       summary={[
         `${t.sheet.hp} ${vitals.hp}/${npc.hp}`,
         `${t.sheet.mp} ${vitals.mp}/${npc.mp}`,
         ...(hasArmor(npc) ? [`${t.table.npcArmor} ${vitals.armor}`] : []),
       ].join(' · ')}
     >
-      <NpcCard npc={npc} vitals={vitals} setVitals={setVitals} reset={reset} />
+      <NpcCard npc={npc} name={name} vitals={vitals} setVitals={setVitals} reset={reset} onRemove={onRemove} />
     </Section>
+  );
+}
+
+/** Which of a pack are in the fight, by number, and the number the next one gets. Numbers are
+ * never reused within a room, so "Ghast 2" in the log is always the same ghast. */
+interface PackState {
+  members: number[];
+  next: number;
+}
+
+/** A pack starts with one in the fight, as the lone card did before there were packs. */
+const FRESH_PACK: PackState = { members: [1], next: 2 };
+
+function usePack(npc: Npc, roomCode: string | null) {
+  const key = `coc7-npc-${roomCode ?? 'none'}-${npc.id}-pack`;
+  const [pack, setPack] = useState<PackState>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) ?? 'null') as Partial<PackState> | null;
+      if (
+        saved &&
+        Array.isArray(saved.members) &&
+        saved.members.every((m) => Number.isInteger(m) && m > 0) &&
+        Number.isInteger(saved.next) &&
+        (saved.next as number) > Math.max(0, ...saved.members)
+      ) {
+        return { members: saved.members, next: saved.next as number };
+      }
+    } catch {
+      // unreadable or unavailable; start with one
+    }
+    return FRESH_PACK;
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, JSON.stringify(pack));
+    } catch {
+      // not remembered; harmless
+    }
+  }, [key, pack]);
+
+  return {
+    members: pack.members,
+    add: () => setPack((p) => ({ members: [...p.members, p.next], next: p.next + 1 })),
+    remove: (n: number) => {
+      try {
+        localStorage.removeItem(vitalsKey(npc, roomCode, n));
+      } catch {
+        // nothing to clear
+      }
+      setPack((p) => ({ ...p, members: p.members.filter((m) => m !== n) }));
+    },
+  };
+}
+
+/** Several of a breed at once (ghasts, degenerates): a card for each one in the fight, and a
+ * button to bring in another. */
+function PackSection({ npc }: { npc: Npc }) {
+  const { t } = useLocale();
+  const { roomCode } = useTable();
+  const { members, add, remove } = usePack(npc, roomCode);
+  const text = t.npcs[npc.id];
+  if (!text) return null;
+
+  return (
+    <div className="flex flex-col gap-2">
+      {members.map((n) => (
+        <NpcSection key={n} npc={npc} n={n} onRemove={() => remove(n)} />
+      ))}
+      <button
+        type="button"
+        onClick={add}
+        className={`flex min-h-12 items-center justify-between gap-3 px-4 text-left ${GHOST_BTN}`}
+      >
+        <span className={LABEL}>{t.table.npcAdd(text.one ?? text.name)}</span>
+        <span className="text-sm tabular-nums text-paper-dim">
+          {text.name} · {members.length}
+        </span>
+      </button>
+    </div>
   );
 }
 
@@ -346,9 +451,7 @@ export default function NpcPanel() {
   const { scenario } = useTable();
   return (
     <>
-      {npcsFor(scenario).map((npc) => (
-        <NpcSection key={npc.id} npc={npc} />
-      ))}
+      {npcsFor(scenario).map((npc) => (npc.pack ? <PackSection key={npc.id} npc={npc} /> : <NpcSection key={npc.id} npc={npc} />))}
     </>
   );
 }

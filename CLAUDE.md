@@ -265,8 +265,11 @@ client-supplied identity):
 - **Keeper NPCs.** `table/npcs.ts` holds a scenario's non-player characters (numbers only; names
   and cues live in `Translations.npcs`). The Keeper gets a collapsible stat card per NPC with
   tap-to-roll characteristics, skills, attacks, damage and armour (rolled or fixed), plus
-  HP/MP/armour counters kept on the Keeper's device per room — one set per card, so a pack of
-  monsters is tracked one at a time. Walter Corbitt ships for The Haunting, transcribed from the
+  HP/MP/armour counters kept on the Keeper's device per room. A breed rather than a person
+  (`Npc.pack`: the ghast and the degenerates) gets a card per creature in the fight — "Ghast 1",
+  "Ghast 2", each with its own counters and its number in the log — added with one button and
+  removed with two taps; numbers aren't reused within a room. The first keeps the key a lone card
+  had, so a fight under way carries on. Walter Corbitt ships for The Haunting, transcribed from the
   Ukrainian Quick-Start; Josh Winscott, the degenerates, the ghast and S'sya-H'riss ship for the
   second scenario. Numbers only; cues are paraphrased rather than copied. S'sya-H'riss has the
   printed 20 HP although CON and SIZ give 11. A card can write a spell out (`Npc.spells`, text in
@@ -280,7 +283,11 @@ client-supplied identity):
 - **Keeper page layout.** Handouts, music and "request a roll" are collapsible sections (open
   state remembered; music keeps playing while folded), and the newest rolls sit directly under
   the dice. On a wide screen (`lg`) the room has two columns for everyone: the Keeper's tools
-  beside the table, or a player's investigator counters beside the dice and newest rolls.
+  beside the table, or a player's investigator counters beside the dice and newest rolls. The room
+  header is the same for both (code, the scenario's name on its own line, invite and leave). A
+  player rolls mainly from the skill picker; the roll typed by hand (name and number, or dice)
+  folds away under it (remembered), and a player's music bar sits under the counters on a wide
+  screen and at the foot of the page on a phone (`order-last` in a `contents` column).
 - **Keeper sees the investigators.** Each player's device sends its investigator's numbers
   (`sheet:set`, `toSharedSheet()` in `character.ts`) on entering and ~0.4 s after each change; the
   server passes them to the Keeper only and keeps them in memory, never on disk. The Keeper gets
