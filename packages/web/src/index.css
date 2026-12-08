@@ -41,6 +41,9 @@ body::before {
 
 .die {
   position: relative;
+  /* Keeps the digit's z-index inside the die: without it the number paints over anything that
+     scrolls across it, such as the bottom tab bar. */
+  isolation: isolate;
   display: flex;
   align-items: center;
   justify-content: center;
