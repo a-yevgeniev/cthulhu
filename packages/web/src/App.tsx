@@ -52,25 +52,29 @@ function AppShell() {
       <div className="flex-1 pb-4">
         <Active />
       </div>
-      <nav className="sticky bottom-0 z-10 flex border-t border-ink-line/80 bg-ink/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
-        {TAB_IDS.map((id) => {
-          const Icon = TAB_ICONS[id];
-          const active = tabId === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTabId(id)}
-              className="relative flex flex-1 flex-col items-center gap-1 py-3 text-[10px] uppercase tracking-wider transition-colors"
-            >
-              <span
-                className={`absolute -top-px h-0.5 w-8 transition-colors ${active ? 'bg-brass' : 'bg-transparent'}`}
-              />
-              <Icon className={`h-5 w-5 ${active ? 'text-brass' : 'text-paper-dim'}`} />
-              <span className={active ? 'text-brass' : 'text-paper-dim'}>{tabLabels[id]}</span>
-            </button>
-          );
-        })}
+      {/* The bar spans the window, but the five tabs keep together in the middle: spread over a
+          desktop window they'd sit a hand-span apart. */}
+      <nav className="sticky bottom-0 z-10 flex justify-center border-t border-ink-line/80 bg-ink/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
+        <div className="flex w-full max-w-2xl">
+          {TAB_IDS.map((id) => {
+            const Icon = TAB_ICONS[id];
+            const active = tabId === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTabId(id)}
+                className="relative flex flex-1 flex-col items-center gap-1 py-3 text-[10px] uppercase tracking-wider transition-colors"
+              >
+                <span
+                  className={`absolute -top-px h-0.5 w-8 transition-colors ${active ? 'bg-brass' : 'bg-transparent'}`}
+                />
+                <Icon className={`h-5 w-5 ${active ? 'text-brass' : 'text-paper-dim'}`} />
+                <span className={active ? 'text-brass' : 'text-paper-dim'}>{tabLabels[id]}</span>
+              </button>
+            );
+          })}
+        </div>
       </nav>
     </div>
   );

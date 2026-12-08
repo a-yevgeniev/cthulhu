@@ -78,6 +78,13 @@ body::before {
   z-index: 1;
 }
 
+/* Big Bodoni numbers the eye has to read at once. Left to itself the font picks its display
+   cut at these sizes, whose hairlines vanish on the dark ground (a "5" loses its top bar); a
+   smaller optical size keeps the strokes thick enough to read. */
+.numeral {
+  font-variation-settings: 'opsz' 24;
+}
+
 .die-kind {
   position: absolute;
   bottom: -16px;

@@ -6,6 +6,8 @@ export interface Translations {
   locale: Locale;
   languageName: string;
   tabs: {
+    /** What the app is, under the screen's name in the header. */
+    app: string;
     quickRoll: string;
     diceTray: string;
     characters: string;
@@ -52,6 +54,8 @@ export interface Translations {
     unitsLabel: string;
     thresholds: (regular: number, hard: number, extreme: number) => string;
     candidates: (list: string) => string;
+    /** Where the result will be, before the first roll. */
+    idleHint: string;
     roll: string;
   };
   diceTray: {
@@ -66,9 +70,6 @@ export interface Translations {
     clear: string;
     empty: string;
     push: string;
-    spendLuck: string;
-    luckPlaceholder: string;
-    enterPositiveWholeNumber: string;
     skillLine: (skill: number, difficulty: string) => string;
     modifierDice: (n: number) => string;
     pushed: string;
@@ -453,6 +454,7 @@ export const en: Translations = {
   locale: 'en',
   languageName: 'EN',
   tabs: {
+    app: 'Call of Cthulhu',
     quickRoll: 'Quick Roll',
     diceTray: 'Dice Tray',
     characters: 'Characters',
@@ -508,8 +510,8 @@ export const en: Translations = {
   quickRoll: {
     title: 'Quick Roll',
     skillValue: 'Skill',
-    dice: 'Dice',
-    noModifierDice: 'Plain',
+    dice: 'Bonus / penalty dice',
+    noModifierDice: 'None',
     bonusDice: (n) => `+${n} bonus`,
     penaltyDice: (n) => `${n} penalty`,
     fewerBonusMorePenalty: 'Fewer bonus dice / more penalty dice',
@@ -518,6 +520,7 @@ export const en: Translations = {
     unitsLabel: 'units',
     thresholds: (r, h, e) => `Regular ${r} · Hard ${h} · Extreme ${e}`,
     candidates: (list) => `candidates: ${list}`,
+    idleHint: 'Set the skill, then roll',
     roll: 'Roll',
   },
   diceTray: {
@@ -532,9 +535,6 @@ export const en: Translations = {
     clear: 'Clear',
     empty: 'No rolls yet. Roll something on Quick Roll or Dice Tray.',
     push: 'Push',
-    spendLuck: 'Spend Luck',
-    luckPlaceholder: 'Luck',
-    enterPositiveWholeNumber: 'Enter a positive whole number.',
     skillLine: (skill, difficulty) => `skill ${skill} · ${difficulty}`,
     modifierDice: (n) => ` · ${n > 0 ? '+' : ''}${n} dice`,
     pushed: ' · pushed',
@@ -1059,6 +1059,7 @@ export const uk: Translations = {
   locale: 'uk',
   languageName: 'UA',
   tabs: {
+    app: 'Поклик Ктулху',
     quickRoll: 'Швидкий кидок',
     diceTray: 'Лоток кубиків',
     characters: 'Персонажі',
@@ -1114,8 +1115,8 @@ export const uk: Translations = {
   quickRoll: {
     title: 'Швидкий кидок',
     skillValue: 'Навичка',
-    dice: 'Кубики',
-    noModifierDice: 'Звичайно',
+    dice: 'Бонусні / штрафні кубики',
+    noModifierDice: 'Немає',
     bonusDice: (n) => `+${n} бонус`,
     penaltyDice: (n) => `${n} штраф`,
     fewerBonusMorePenalty: 'Менше бонусних кубиків / більше штрафних',
@@ -1124,6 +1125,7 @@ export const uk: Translations = {
     unitsLabel: 'одиниці',
     thresholds: (r, h, e) => `Звичайна ${r} · Висока ${h} · Екстремальна ${e}`,
     candidates: (list) => `варіанти: ${list}`,
+    idleHint: 'Вкажіть навичку й киньте',
     roll: 'Кинути',
   },
   diceTray: {
@@ -1138,9 +1140,6 @@ export const uk: Translations = {
     clear: 'Очистити',
     empty: 'Ще немає кидків. Киньте щось у Швидкому кидку або Лотку кубиків.',
     push: 'Форсувати',
-    spendLuck: 'Витратити удачу',
-    luckPlaceholder: 'Удача',
-    enterPositiveWholeNumber: 'Введіть додатне ціле число.',
     skillLine: (skill, difficulty) => `навичка ${skill} · ${difficulty}`,
     modifierDice: (n) => ` · ${n > 0 ? '+' : ''}${n} кубик(и)`,
     pushed: ' · форсовано',

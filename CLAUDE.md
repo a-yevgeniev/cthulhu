@@ -100,10 +100,9 @@ Delivered as `packages/web` (React + Vite + Tailwind, npm workspace depending on
    field, live-validated via `isValidNotation`. Result shows the total and a per-die breakdown,
    dropped dice struck through for `kh`/`kl` specs.
 3. **Roll log** ✅ — persistent (`localStorage`, capped at 200 entries), scrollable,
-   timestamped, newest-first. Push and Spend Luck buttons attached to each failed skill entry
-   that hasn't already been acted on; each action appends a new linked entry rather than
-   mutating the original, per the engine's "nothing mutates" design — so the log holds every
-   intermediate state of a roll instead of overwriting it.
+   timestamped, newest-first. Read-only: Push and Spend Luck used to sit under failed entries
+   here, and were removed once they existed at the Table (see Phase 4); older entries still show
+   "pushed" / "luck spent".
 
 Design notes specific to this game: it is played in dim rooms, often one-handed on a phone.
 Dark theme by default, thumb-reachable roll button, and a distinct fumble treatment (something
@@ -146,7 +145,7 @@ Shipped:
 - 7e default skill list shipped as the template for every new investigator.
 - Import/export as a downloadable/uploadable JSON file.
 - Every roll from the sheet (skill, attack, damage, the Sanity check itself) logs into the
-  shared Roll Log from Phase 2, so Push/Spend Luck work on them too.
+  shared Roll Log from Phase 2.
 
 **Deliberately not auto-tracked**: HP, MP, and Luck are manual +/- steppers, not wired to
 rolls. Unlike SAN (which has one clear owning action — the Sanity Check button on the same
@@ -260,8 +259,8 @@ client-supplied identity):
   device last sent; the device then takes the Luck off its investigator. The result is a new
   ledger entry with `follows: { entryId, action }`; table `ledger_follow` (UNIQUE `follows_id`)
   makes each roll followable once, and the replay carries it. Not offered on Luck or SAN rolls
-  (by label). The Keeper can push NPC rolls but has no Luck. The Roll Log keeps its own Push /
-  Spend Luck for rolls off the table.
+  (by label). The Keeper can push NPC rolls but has no Luck. This is the only place to push or
+  spend Luck; the Roll Log no longer offers either.
 - **Keeper NPCs.** `table/npcs.ts` holds a scenario's non-player characters (numbers only; names
   and cues live in `Translations.npcs`). The Keeper gets a collapsible stat card per NPC with
   tap-to-roll characteristics, skills, attacks, damage and armour (rolled or fixed), plus
@@ -341,6 +340,21 @@ colour alone).
 any screen (a sixth tab would crowd the bottom bar, and at the Table a tab switch loses your
 place). Text is in `src/rules.ts`, EN and an adapted UK version, written for this app and matching
 the engine's house rules; the success-level table uses the same colours as the result bands.
+
+✅ **Quick Roll pass** (first steps of the accessibility item): the big Bodoni numbers use the
+`.numeral` class (optical size 24, the result in bold), because the font's display cut loses its
+hairlines on the dark ground; the threshold track puts each number under its own boundary on the
+0–100 bar, with a colour key below, and drops a lower number that would collide; steppers and
+difficulty buttons are 44 px with `aria-pressed`; the result is announced through an `aria-live`
+line once it lands; the skill field shows a focus outline for the keyboard. Before the first roll
+the result area shows faint dice and "Set the skill, then roll"; it keeps the same rows before and
+after a roll (the candidates line is always reserved), so the Roll button never moves. On a wide
+screen the header's contents keep to `max-w-5xl` (the Table's width) on every tab and the tab bar's
+buttons to `max-w-2xl`, centred. The header names the app under the screen's title ("Call of
+Cthulhu", in Ukrainian "Поклик Ктулху"). The dice stepper reads "Bonus / penalty dice: None".
+Labels stay in the small tracked-out capitals used across the app (a sentence-case pass was
+tried and reverted). The skill field is a numeric text field: digits only, capped at 100,
+empty while retyping and 0 once left empty.
 
 ---
 

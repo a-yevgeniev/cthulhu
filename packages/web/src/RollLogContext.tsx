@@ -1,13 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { pushRoll, spendLuck, type DiceRollResult, type SkillRollResult } from 'coc7-engine';
+import type { DiceRollResult, SkillRollResult } from 'coc7-engine';
 
 export interface SkillLogEntry {
   id: string;
   timestamp: number;
   kind: 'skill';
   result: SkillRollResult;
-  /** True once Push or Spend Luck has been used from this entry — each roll gets one shot. */
-  consumed: boolean;
 }
 
 export interface NotationLogEntry {
@@ -41,8 +39,6 @@ interface RollLogContextValue {
   entries: LogEntry[];
   addSkillEntry: (result: SkillRollResult) => void;
   addNotationEntry: (result: DiceRollResult) => void;
-  pushEntry: (id: string) => void;
-  spendLuckOnEntry: (id: string, points: number) => string | null;
   clear: () => void;
 }
 
@@ -63,39 +59,10 @@ export function RollLogProvider({ children }: { children: ReactNode }) {
     () => ({
       entries,
       addSkillEntry(result) {
-        prepend({ id: makeId(), timestamp: Date.now(), kind: 'skill', result, consumed: false });
+        prepend({ id: makeId(), timestamp: Date.now(), kind: 'skill', result });
       },
       addNotationEntry(result) {
         prepend({ id: makeId(), timestamp: Date.now(), kind: 'notation', result });
-      },
-      pushEntry(id) {
-        const entry = entries.find((e) => e.id === id);
-        if (!entry || entry.kind !== 'skill' || entry.consumed) return;
-        let next: SkillRollResult;
-        try {
-          next = pushRoll(entry.result);
-        } catch {
-          return;
-        }
-        setEntries((prev) => [
-          { id: makeId(), timestamp: Date.now(), kind: 'skill', result: next, consumed: false },
-          ...prev.map((e) => (e.id === id ? { ...e, consumed: true } : e)),
-        ]);
-      },
-      spendLuckOnEntry(id, points) {
-        const entry = entries.find((e) => e.id === id);
-        if (!entry || entry.kind !== 'skill' || entry.consumed) return null;
-        let next: SkillRollResult;
-        try {
-          next = spendLuck(entry.result, points);
-        } catch (err) {
-          return err instanceof Error ? err.message : 'Cannot spend that much Luck.';
-        }
-        setEntries((prev) => [
-          { id: makeId(), timestamp: Date.now(), kind: 'skill', result: next, consumed: false },
-          ...prev.map((e) => (e.id === id ? { ...e, consumed: true } : e)),
-        ]);
-        return null;
       },
       clear() {
         setEntries([]);

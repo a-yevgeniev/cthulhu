@@ -17,7 +17,10 @@ const DIFFICULTIES: Difficulty[] = ['regular', 'hard', 'extreme'];
 
 export default function QuickRoll() {
   const { t } = useLocale();
-  const [skill, setSkill] = useState(50);
+  // What's in the field, kept as typed so it can be cleared and retyped; the skill rolled is that
+  // number, read as 0 while empty and never above 100.
+  const [skillText, setSkillText] = useState('50');
+  const skill = Math.min(100, Number.parseInt(skillText, 10) || 0);
   const [modifierDice, setModifierDice] = useState(0);
   const [difficulty, setDifficulty] = useState<Difficulty>('regular');
   const [result, setResult] = useState<SkillRollResult | null>(null);
@@ -50,18 +53,22 @@ export default function QuickRoll() {
   return (
     <div className="mx-auto flex max-w-md flex-col gap-7 px-4 py-6">
       <div className="grid grid-cols-[1fr_auto] items-end gap-4 border-b border-ink-line pb-4">
-        <label className="flex flex-col gap-1.5">
+        <label className="flex min-w-0 flex-col gap-1.5">
           <span className="text-[10px] uppercase tracking-widest text-paper-dim">
             {t.quickRoll.skillValue}
           </span>
           <input
-            type="number"
+            type="text"
             inputMode="numeric"
-            min={0}
-            max={100}
-            value={skill}
-            onChange={(e) => setSkill(Number(e.target.value))}
-            className="border-0 border-b border-ink-line bg-transparent pb-1 font-display text-4xl text-paper outline-none focus:border-brass"
+            pattern="[0-9]*"
+            maxLength={3}
+            value={skillText}
+            onChange={(e) => {
+              const digits = e.target.value.replace(/\D/g, '').slice(0, 3);
+              setSkillText(digits === '' ? '' : String(Math.min(100, Number(digits))));
+            }}
+            onBlur={() => setSkillText(String(skill))}
+            className="numeral w-full min-w-0 border-0 border-b border-ink-line bg-transparent pb-1 font-display text-4xl text-paper outline-none focus:border-brass focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass"
           />
         </label>
         <div className="flex flex-col items-end gap-1.5">
@@ -73,7 +80,7 @@ export default function QuickRoll() {
               type="button"
               aria-label={t.quickRoll.fewerBonusMorePenalty}
               onClick={() => setModifierDice((m) => Math.max(-MAX_MODIFIER_DICE, m - 1))}
-              className="h-9 w-9 border border-ink-line text-paper-dim transition-colors hover:border-brass hover:text-paper"
+              className="h-11 w-11 border border-ink-line text-paper-dim transition-colors hover:border-brass hover:text-paper"
             >
               −
             </button>
@@ -92,7 +99,7 @@ export default function QuickRoll() {
               type="button"
               aria-label={t.quickRoll.moreBonusFewerPenalty}
               onClick={() => setModifierDice((m) => Math.min(MAX_MODIFIER_DICE, m + 1))}
-              className="h-9 w-9 border border-ink-line text-paper-dim transition-colors hover:border-brass hover:text-paper"
+              className="h-11 w-11 border border-ink-line text-paper-dim transition-colors hover:border-brass hover:text-paper"
             >
               +
             </button>
@@ -106,7 +113,8 @@ export default function QuickRoll() {
             key={d}
             type="button"
             onClick={() => setDifficulty(d)}
-            className={`flex-1 border py-2 text-xs uppercase tracking-wider transition-colors ${
+            aria-pressed={difficulty === d}
+            className={`min-h-11 flex-1 border py-2 text-xs uppercase tracking-wider transition-colors ${
               difficulty === d ? 'border-brass text-brass' : 'border-ink-line text-paper-dim'
             }`}
           >
@@ -115,7 +123,39 @@ export default function QuickRoll() {
         ))}
       </div>
 
-      <div className="flex min-h-[200px] flex-col items-center justify-center gap-5 py-2">
+      {/* The dice and the big number are for the eyes and come in with an animation; a screen
+          reader hears the outcome once, when it lands. */}
+      <p className="sr-only" aria-live="polite">
+        {revealed && result && style ? `${result.roll}, ${style.label}` : ''}
+      </p>
+
+      {/* The same rows before and after a roll (dice, number, level, a line for bonus/penalty
+          candidates), so the Roll button below stays exactly where the thumb left it. */}
+      <div className="flex flex-col items-center justify-center gap-5 py-2">
+        {!result && (
+          // Where the result will land: the dice as faint outlines, and a line saying what to do.
+          <div className="flex min-h-[76px] items-center gap-3 opacity-30" aria-hidden="true">
+            <div className="die" style={{ width: 58, height: 58 }}>
+              <div className="die-face" />
+              <span className="die-kind">{t.quickRoll.tensLabel}</span>
+            </div>
+            <span className="self-center text-base text-paper-dim">+</span>
+            <div className="die" style={{ width: 58, height: 58 }}>
+              <div className="die-face" />
+              <span className="die-kind">{t.quickRoll.unitsLabel}</span>
+            </div>
+          </div>
+        )}
+        {!result && (
+          <div className="text-center">
+            <div className="numeral font-display text-7xl font-bold leading-none text-ink-line" aria-hidden="true">
+              —
+            </div>
+            <div className="mt-2.5 inline-block text-[11px] tracking-[.12em] text-paper-dim">{t.quickRoll.idleHint}</div>
+            <div className="mt-1.5 h-4" />
+          </div>
+        )}
+
         {result && (
           <div className="flex min-h-[76px] items-center gap-3">
             {result.raw.tens.map((tensValue, i) => (
@@ -154,7 +194,7 @@ export default function QuickRoll() {
               />
             )}
             <div
-              className={`font-display text-7xl leading-none ${style.textClass} ${
+              className={`numeral font-display text-7xl font-bold leading-none ${style.textClass} ${
                 isFumble ? 'result-fracture' : ''
               } ${result.level === 'hard' ? 'opacity-80' : ''}`}
             >
@@ -167,11 +207,9 @@ export default function QuickRoll() {
             >
               {style.label}
             </div>
-            {multiCandidate && (
-              <div className="mt-1.5 text-[10px] tracking-wider text-paper-dim">
-                {t.quickRoll.candidates(result.candidates.join(' · '))}
-              </div>
-            )}
+            <div className="mt-1.5 h-4 text-[10px] tracking-wider text-paper-dim">
+              {multiCandidate && t.quickRoll.candidates(result.candidates.join(' · '))}
+            </div>
           </div>
         )}
       </div>

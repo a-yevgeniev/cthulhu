@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import DiceGroups from './DiceGroups';
 import { useRollLog, type LogEntry, type SkillLogEntry } from './RollLogContext';
 import { rollDisplay } from './successLevel';
@@ -11,24 +10,11 @@ function formatTime(ts: number): string {
   return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
+/** A skill roll as it was made. Push and Spend Luck live at the Table, where the Keeper sees them;
+ * entries from before still show that they were pushed or had Luck spent on them. */
 function SkillEntryCard({ entry, t }: { entry: SkillLogEntry; t: Translations }) {
-  const { pushEntry, spendLuckOnEntry } = useRollLog();
-  const [luckPoints, setLuckPoints] = useState('');
-  const [luckError, setLuckError] = useState<string | null>(null);
   const { result } = entry;
   const style = rollDisplay(result, t);
-
-  const canAct = !entry.consumed && !result.succeeded && !result.pushed;
-
-  function spendLuck() {
-    const points = Number(luckPoints);
-    if (!Number.isInteger(points) || points < 1) {
-      setLuckError(t.rollLog.enterPositiveWholeNumber);
-      return;
-    }
-    const err = spendLuckOnEntry(entry.id, points);
-    setLuckError(err);
-  }
 
   return (
     <div className="log-row-in flex flex-col gap-2 border-b border-ink-line/60 py-3">
@@ -49,38 +35,6 @@ function SkillEntryCard({ entry, t }: { entry: SkillLogEntry; t: Translations })
           {style.label}
         </span>
       </div>
-
-      {canAct && (
-        <div className="flex items-center gap-2 pt-1">
-          <button
-            type="button"
-            onClick={() => pushEntry(entry.id)}
-            className="border border-ink-line px-3 py-1.5 text-[11px] uppercase tracking-wider text-paper-dim transition-colors hover:border-brass hover:text-brass"
-          >
-            {t.rollLog.push}
-          </button>
-          <input
-            type="number"
-            inputMode="numeric"
-            min={1}
-            placeholder={t.rollLog.luckPlaceholder}
-            value={luckPoints}
-            onChange={(e) => {
-              setLuckPoints(e.target.value);
-              setLuckError(null);
-            }}
-            className="w-16 border border-ink-line bg-transparent px-2 py-1.5 text-center text-xs text-paper focus:border-brass focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={spendLuck}
-            className="border border-ink-line px-3 py-1.5 text-[11px] uppercase tracking-wider text-paper-dim transition-colors hover:border-brass hover:text-brass"
-          >
-            {t.rollLog.spendLuck}
-          </button>
-        </div>
-      )}
-      {luckError && <span className="text-xs text-oxblood">{luckError}</span>}
     </div>
   );
 }
